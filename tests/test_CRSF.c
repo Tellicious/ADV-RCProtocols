@@ -6895,6 +6895,59 @@ static void test_regr_param_entry_encode_folder_bounds(void** state) {
 }
 #endif
 
+#if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_RX)
+static void test_regr_cmd_too_short(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t pl[3] = {CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, 0};
+    const uint8_t crcIn[3] = {CRSF_FRAMETYPE_COMMAND, pl[0], pl[1]};
+    pl[2] = test_calc_checksum(crcIn, 3U, 0xBAU);
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_COMMAND, pl, sizeof(pl));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+}
+
+static void test_regr_cmd_popup_bounds(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t frameLength;
+    const uint8_t minimal[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START};
+    const uint8_t mandatoryOnly[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START, 'H', 0, 'I', 0, 5, 1};
+    CRSF_init(&crsf);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, minimal, sizeof(minimal), frame, &frameLength);
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, mandatoryOnly, sizeof(mandatoryOnly), frame, &frameLength);
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_string_equal(crsf.Command.payload.screen.popupMessageStart.Header, "H");
+    assert_string_equal(crsf.Command.payload.screen.popupMessageStart.Info_message, "I");
+    assert_int_equal(crsf.Command.payload.screen.popupMessageStart.Max_timeout_interval, 5);
+    assert_int_equal(crsf.Command.payload.screen.popupMessageStart.add_data.present, 0);
+    assert_int_equal(crsf.Command.payload.screen.popupMessageStart.has_possible_values, 0);
+}
+#endif
+
+#if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_TX)
+static void test_regr_cmd_bind_id_bounds(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t frameLength = 0;
+    CRSF_init(&crsf);
+    crsf.Command.dest_address = CRSF_ADDRESS_CRSF_RECEIVER;
+    crsf.Command.origin_address = CRSF_ADDRESS_RADIO_TRANSMITTER;
+    crsf.Command.Command_ID = CRSF_CMDID_CROSSFIRE;
+    crsf.Command.payload.crossfire.subCommand = CRSF_CMD_CF_SET_BIND_ID;
+    crsf.Command.payload.crossfire.setBindId.len = 200U;
+    assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_CRSF_RECEIVER, CRSF_FRAMETYPE_COMMAND, 0, frame, &frameLength), CRSF_ERROR_TYPE_LENGTH);
+    crsf.Command.payload.crossfire.setBindId.len = 4U;
+    assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_CRSF_RECEIVER, CRSF_FRAMETYPE_COMMAND, 0, frame, &frameLength), CRSF_SUCCESS);
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization */
@@ -7392,6 +7445,13 @@ int main(void) {
 #endif
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
         cmocka_unit_test(test_regr_param_entry_encode_folder_bounds),
+#endif
+#if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_RX)
+        cmocka_unit_test(test_regr_cmd_too_short),
+        cmocka_unit_test(test_regr_cmd_popup_bounds),
+#endif
+#if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_TX)
+        cmocka_unit_test(test_regr_cmd_bind_id_bounds),
 #endif
         /* @@REGR_LIST@@ */
     };

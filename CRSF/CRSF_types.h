@@ -136,7 +136,7 @@ extern "C" {
 #define CRSF_WIRE_SIZE_PARAM_ENTRY_MIN          5U  /* dest+orig+num+chunks + at least 1 entry data byte (continuation chunks carry raw data only) */
 #define CRSF_WIRE_SIZE_PARAM_READ               4U
 #define CRSF_WIRE_SIZE_PARAM_WRITE_MIN          4U /* dest+orig+param_num + at least 1 data byte */
-#define CRSF_WIRE_SIZE_COMMAND_MIN              3U /* dest+orig+cmd_id (minimum, before inner CRC) */
+#define CRSF_WIRE_SIZE_COMMAND_MIN              4U /* dest+orig+cmd_id+inner CRC */
 #define CRSF_WIRE_SIZE_MAVLINK_ENV_MIN          2U /* chunk-index byte + data_size byte */
 #define CRSF_WIRE_SIZE_MAVLINK_STATUS           12U
 

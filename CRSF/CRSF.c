@@ -1606,6 +1606,9 @@ static CRSF_Status_t CRSF_encodeCommandPayload(CRSF_CommandID_t commandID, const
             off++;
             switch (in->crossfire.subCommand) {
                 case CRSF_CMD_CF_SET_BIND_ID:
+                    if ((in->crossfire.setBindId.len > sizeof(in->crossfire.setBindId.bytes)) || (((uint16_t)off + in->crossfire.setBindId.len) > CRSF_MAX_COMMAND_PAYLOAD)) {
+                        return CRSF_ERROR_TYPE_LENGTH;
+                    }
                     (void)memcpy(&payload[off], in->crossfire.setBindId.bytes, in->crossfire.setBindId.len);
                     off += in->crossfire.setBindId.len;
                     break;
@@ -1857,6 +1860,9 @@ static CRSF_Status_t CRSF_decodeCommandPayload(CRSF_CommandID_t commandID, CRSF_
             off++;
             switch (out->crossfire.subCommand) {
                 case CRSF_CMD_CF_SET_BIND_ID:
+                    if ((size_t)(length - off) > sizeof(out->crossfire.setBindId.bytes)) {
+                        return CRSF_ERROR_TYPE_LENGTH;
+                    }
                     (void)memcpy(out->crossfire.setBindId.bytes, &payload[off], length - off);
                     out->crossfire.setBindId.len = length - off;
                     break;
@@ -1904,6 +1910,9 @@ static CRSF_Status_t CRSF_decodeCommandPayload(CRSF_CommandID_t commandID, CRSF_
             off++;
             switch (out->screen.subCommand) {
                 case CRSF_CMD_SCREEN_POPUP_MESSAGE_START: {
+                    if (length < (off + 4U)) {
+                        return CRSF_ERROR_TYPE_LENGTH; // Header + Info terminators, timeout, close button
+                    }
                     off += CRSF_unpackString(&payload[off], out->screen.popupMessageStart.Header, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, length - off - 2U);
                     off += CRSF_unpackString(&payload[off], out->screen.popupMessageStart.Info_message, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, length - off - 2U);
                     out->screen.popupMessageStart.Max_timeout_interval = payload[off];
@@ -1912,7 +1921,7 @@ static CRSF_Status_t CRSF_decodeCommandPayload(CRSF_CommandID_t commandID, CRSF_
                     off++;
 
                     // Additional data
-                    uint8_t strLen = strnlen((const char*)(&payload[off]), length - off - 1U) + 1U;
+                    uint8_t strLen = (off < length) ? (uint8_t)(strnlen((const char*)(&payload[off]), length - off - 1U) + 1U) : 0U;
                     out->screen.popupMessageStart.add_data.present = 0;
                     if (length >= (strLen + off + 4U)) { // If additional data is present, it must contain value, minValue,maxValue and defaultValue
                         out->screen.popupMessageStart.add_data.present = 1U;
