@@ -6817,6 +6817,29 @@ static void test_regr_string_unterminated_param_name(void** state) {
 }
 #endif
 
+/* A2: MAVLink envelope data_size larger than the frame must be rejected */
+#if CRSF_TEL_ENABLE_MAVLINK_ENVELOPE
+static void test_regr_mavlink_env_truncated(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    const uint8_t truncated[] = {0x00, 58U, 0xAB, 0xCD}; /* declares 58 bytes, carries 2 */
+    const uint8_t exact[] = {0x00, 2U, 0xAB, 0xCD};
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_MAVLINK_ENVELOPE, truncated, sizeof(truncated));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+    assert_int_equal(crsf.MAVLinkEnv.data_size, 0);
+#if CRSF_ENABLE_STATS
+    assert_int_equal(crsf.Stats.frames_bad_len, 1);
+#endif
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_MAVLINK_ENVELOPE, exact, sizeof(exact));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_int_equal(crsf.MAVLinkEnv.data_size, 2);
+    assert_int_equal(crsf.MAVLinkEnv.data[1], 0xCD);
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization */
@@ -7304,6 +7327,9 @@ int main(void) {
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
         cmocka_unit_test(test_regr_string_unterminated_device_info),
         cmocka_unit_test(test_regr_string_unterminated_param_name),
+#endif
+#if CRSF_TEL_ENABLE_MAVLINK_ENVELOPE
+        cmocka_unit_test(test_regr_mavlink_env_truncated),
 #endif
         /* @@REGR_LIST@@ */
     };

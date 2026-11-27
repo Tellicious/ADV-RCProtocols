@@ -879,6 +879,13 @@ CRSF_Status_t CRSF_processFrame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameTy
 #if CRSF_TEL_ENABLE_MAVLINK_ENVELOPE
         case CRSF_FRAMETYPE_MAVLINK_ENVELOPE: {
             /* Header byte: total_chunks in high nibble (bits 4-7), current_chunk in low nibble (bits 0-3) */
+            /* data_size must not exceed the bytes actually carried by this frame (the CRC only covers those) */
+            if (payload[1] > (payloadLength - 2U)) {
+#if CRSF_ENABLE_STATS
+                crsf->Stats.frames_bad_len++;
+#endif
+                return CRSF_ERROR_TYPE_LENGTH;
+            }
             crsf->MAVLinkEnv.total_chunks = (payload[0] >> 4U) & 0x0FU;
             crsf->MAVLinkEnv.current_chunk = payload[0] & 0x0FU;
             uint8_t dataSize = (payload[1] > CRSF_MAX_MAVLINK_PAYLOAD) ? CRSF_MAX_MAVLINK_PAYLOAD : payload[1];
