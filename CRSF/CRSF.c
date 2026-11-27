@@ -1966,10 +1966,11 @@ static inline uint8_t CRSF_unpackBE32(const uint8_t* src, void* value) {
 }
 
 static inline uint8_t CRSF_unpackString(const uint8_t* payload, char* string, const uint8_t maxStringLength, const uint8_t maxPayloadLength) {
-    uint8_t strLen = strnlen((const char*)payload, maxPayloadLength) + 1U;
-    (void)strncpy(string, (const char*)payload, ((strLen > maxStringLength) ? maxStringLength : strLen) - 1U);
-    string[maxStringLength - 1U] = '\0';
-    return strLen;
+    const uint8_t textLen = (uint8_t)strnlen((const char*)payload, maxPayloadLength);
+    const uint8_t copyLen = (textLen < maxStringLength) ? textLen : (uint8_t)(maxStringLength - 1U);
+    (void)memcpy(string, payload, copyLen);
+    string[copyLen] = '\0';
+    return (textLen < maxPayloadLength) ? (uint8_t)(textLen + 1U) : maxPayloadLength;
 }
 
 static inline void CRSF_unpackHSV(const uint8_t* src, uint16_t* H, uint8_t* S, uint8_t* V) {

@@ -277,6 +277,16 @@ static inline uint8_t* put_be32(uint8_t* p, int32_t v) {
     return p + 4U;
 }
 
+/* Raw frame builder for decoder tests: [sync][len][type][payload...][crc] */
+static inline uint8_t test_make_frame(uint8_t* out, uint8_t type, const uint8_t* pl, uint8_t n) {
+    out[0] = CRSF_ADDRESS_FLIGHT_CONTROLLER;
+    out[1] = (uint8_t)(n + 2U);
+    out[2] = type;
+    memcpy(&out[3], pl, n);
+    out[3U + n] = test_calc_checksum(&out[2], (uint8_t)(n + 1U), 0xD5U);
+    return (uint8_t)(n + 4U);
+}
+
 static uint8_t* put_cstr(uint8_t* p, const char* s) {
     while (*s) {
         *p++ = (uint8_t)*s++;
@@ -6745,6 +6755,68 @@ static void test_process_cmd_invalid_cmd_id(void** state) {
  * MAIN TEST RUNNER
  * ============================================================================ */
 
+/* ============================================================================
+ * REGRESSION TESTS (v1.4.0)
+ * ============================================================================ */
+
+/* A1: a shorter string must not keep the tail of a previous longer one */
+#if CRSF_TEL_ENABLE_FLIGHT_MODE
+static void test_regr_string_shrinks(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_FLIGHT_MODE, (const uint8_t*)"ANGLE_MODE", 11U);
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_string_equal(crsf.FlightMode.flight_mode, "ANGLE_MODE");
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_FLIGHT_MODE, (const uint8_t*)"ACRO", 5U);
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_string_equal(crsf.FlightMode.flight_mode, "ACRO");
+}
+#endif
+
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+/* A1: an unterminated string consumes only its own field; following fields stay aligned */
+static void test_regr_string_unterminated_device_info(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t pl[22];
+    memset(pl, 'N', sizeof(pl));
+    pl[0] = CRSF_ADDRESS_RADIO_TRANSMITTER;
+    pl[1] = CRSF_ADDRESS_CRSF_TRANSMITTER;
+    memset(&pl[sizeof(pl) - 14U], 0x11, 14U); /* serial, hw, fw, params_total, param_version */
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_DEVICE_INFO, pl, sizeof(pl));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_string_equal(crsf.DeviceInfo.Device_name, "NNNNNN");
+    assert_int_equal(crsf.DeviceInfo.Serial_number, 0x11111111U);
+    assert_int_equal(crsf.DeviceInfo.Parameters_total, 0x11);
+    assert_int_equal(crsf.DeviceInfo.Parameter_version_number, 0x11); /* used to be the CRC byte */
+}
+
+/* A1: unterminated entry name at maximum frame length must fail cleanly */
+static void test_regr_string_unterminated_param_name(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t pl[CRSF_MAX_PAYLOAD_LEN];
+    memset(pl, 'A', sizeof(pl));
+    pl[0] = CRSF_ADDRESS_RADIO_TRANSMITTER;
+    pl[1] = CRSF_ADDRESS_CRSF_TRANSMITTER;
+    pl[2] = 1;                 /* parameter number */
+    pl[3] = 0;                 /* chunks remaining */
+    pl[4] = 0;                 /* parent */
+    pl[5] = CRSF_PARAM_FOLDER; /* type */
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, pl, sizeof(pl));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization */
@@ -7225,6 +7297,15 @@ int main(void) {
 #endif
 #endif /* CRSF_ENABLE_COMMAND */
 
+    /* Regression tests (v1.4.0) */
+#if CRSF_TEL_ENABLE_FLIGHT_MODE
+        cmocka_unit_test(test_regr_string_shrinks),
+#endif
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+        cmocka_unit_test(test_regr_string_unterminated_device_info),
+        cmocka_unit_test(test_regr_string_unterminated_param_name),
+#endif
+        /* @@REGR_LIST@@ */
     };
 
     printf("CTEST_FULL_OUTPUT\n");
