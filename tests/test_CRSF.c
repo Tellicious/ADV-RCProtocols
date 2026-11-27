@@ -6840,6 +6840,61 @@ static void test_regr_mavlink_env_truncated(void** state) {
 }
 #endif
 
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+static void test_regr_param_entry_too_short(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    const uint8_t pl[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 3, 0, 0}; /* accepted minimum */
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, pl, sizeof(pl));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+}
+
+static void test_regr_param_entry_selection_without_value(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    const uint8_t pl[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 3, 0, 0, CRSF_PARAM_TEXT_SELECTION, 'N', 0, 'a', ';', 'b', 0};
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, pl, sizeof(pl));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+}
+#endif
+
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+static void test_regr_param_entry_encode_folder_bounds(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    uint8_t buf[CRSF_MAX_FRAME_LEN + 8U];
+    uint8_t frameLength = 0;
+    CRSF_init(&crsf);
+    crsf.ParamSettingsEntry.dest_address = CRSF_ADDRESS_RADIO_TRANSMITTER;
+    crsf.ParamSettingsEntry.origin_address = CRSF_ADDRESS_CRSF_TRANSMITTER;
+    crsf.ParamSettingsEntry.type.v = CRSF_PARAM_FOLDER;
+
+    /* childrenCnt larger than the children array */
+    strcpy(crsf.ParamSettingsEntry.name, "F");
+    crsf.ParamSettingsEntry.payload.folder.childrenCnt = 200U;
+    assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, buf, &frameLength), CRSF_ERROR_TYPE_LENGTH);
+
+    /* exactly fills the frame: 6 header bytes + "F" + 51 children + 0xFF = 60-byte payload */
+    memset(buf, 0xA5, sizeof(buf));
+    crsf.ParamSettingsEntry.payload.folder.childrenCnt = 51U;
+    for (uint8_t ii = 0; ii < 51U; ii++) {
+        crsf.ParamSettingsEntry.payload.folder.children[ii] = (uint8_t)(ii + 1U);
+    }
+    assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, buf, &frameLength), CRSF_SUCCESS);
+    assert_int_equal(frameLength, CRSF_MAX_FRAME_LEN);
+    assert_int_equal(buf[CRSF_MAX_FRAME_LEN - 2U], 0xFF); /* children terminator */
+    for (uint8_t ii = CRSF_MAX_FRAME_LEN; ii < sizeof(buf); ii++) {
+        assert_int_equal(buf[ii], 0xA5); /* nothing written past the frame */
+    }
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization */
@@ -7330,6 +7385,13 @@ int main(void) {
 #endif
 #if CRSF_TEL_ENABLE_MAVLINK_ENVELOPE
         cmocka_unit_test(test_regr_mavlink_env_truncated),
+#endif
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+        cmocka_unit_test(test_regr_param_entry_too_short),
+        cmocka_unit_test(test_regr_param_entry_selection_without_value),
+#endif
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+        cmocka_unit_test(test_regr_param_entry_encode_folder_bounds),
 #endif
         /* @@REGR_LIST@@ */
     };

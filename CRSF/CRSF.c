@@ -88,11 +88,12 @@ static void CRSF_unpackRC(const uint8_t* payload, uint16_t* channels);
 #endif
 
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
-static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_ParamEntry_t* in, uint8_t* payload, uint8_t* length);
+static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_ParamEntry_t* in, uint8_t* payload, uint8_t capacity, uint8_t* length);
 #endif
 
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
 static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntry_t* out, const uint8_t* payload, uint8_t length);
+static CRSF_Status_t CRSF_parseParamEntryData(CRSF_ParamSettingsEntry_t* entry, const uint8_t* data, uint8_t length);
 #endif
 
 #if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_TX)
@@ -454,7 +455,7 @@ CRSF_Status_t CRSF_buildFrame(CRSF_t* crsf, uint8_t bus_addr, CRSF_FrameType_t t
             payload[off] = crsf->ParamSettingsEntry.type.byte;
             off++;
             off += CRSF_packString(&payload[off], crsf->ParamSettingsEntry.name, CRSF_MAX_PARAM_STRING_LENGTH, CRSF_MAX_PAYLOAD_LEN - off - 8U);
-            CRSF_Status_t retStatus = CRSF_encodeParamEntry(crsf->ParamSettingsEntry.type.v, &(crsf->ParamSettingsEntry.payload), &payload[off], &off);
+            CRSF_Status_t retStatus = CRSF_encodeParamEntry(crsf->ParamSettingsEntry.type.v, &(crsf->ParamSettingsEntry.payload), &payload[off], CRSF_MAX_PAYLOAD_LEN - off, &off);
             if (retStatus != CRSF_SUCCESS) {
                 return retStatus;
             }
@@ -831,12 +832,7 @@ CRSF_Status_t CRSF_processFrame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameTy
             off++;
             crsf->ParamSettingsEntry.Parameter_chunks_remaining = payload[off];
             off++;
-            crsf->ParamSettingsEntry.parent = payload[off];
-            off++;
-            crsf->ParamSettingsEntry.type.byte = payload[off];
-            off++;
-            off += CRSF_unpackString(&payload[off], crsf->ParamSettingsEntry.name, CRSF_MAX_PARAM_STRING_LENGTH, payloadLength - off);
-            CRSF_Status_t retStatus = CRSF_decodeParamEntry(crsf->ParamSettingsEntry.type.v, &(crsf->ParamSettingsEntry.payload), &payload[off], payloadLength - off);
+            CRSF_Status_t retStatus = CRSF_parseParamEntryData(&(crsf->ParamSettingsEntry), &payload[off], payloadLength - off);
             if (retStatus != CRSF_SUCCESS) {
                 return retStatus;
             };
@@ -1278,12 +1274,15 @@ static void CRSF_unpackRC(const uint8_t* payload, uint16_t* channels) {
 #endif
 
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
-static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_ParamEntry_t* in, uint8_t* payload, uint8_t* length) {
+static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_ParamEntry_t* in, uint8_t* payload, uint8_t capacity, uint8_t* length) {
     uint8_t off = 0;
 
     switch (type) {
 
         case CRSF_PARAM_FLOAT: {
+            if (capacity < ((5U * 4U) + 1U + 1U)) {
+                return CRSF_ERROR_TYPE_LENGTH; // value,min,max,def,step + precision + unit terminator
+            }
             off += CRSF_packBE32(&payload[off], in->f.value);
             off += CRSF_packBE32(&payload[off], in->f.min);
             off += CRSF_packBE32(&payload[off], in->f.max);
@@ -1291,28 +1290,35 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
             payload[off] = in->f.precision;
             off++;
             off += CRSF_packBE32(&payload[off], in->f.step);
-            off += CRSF_packString(&payload[off], in->f.units, 5U, CRSF_MAX_PARAM_SETTINGS_PAYLOAD - off);
+            off += CRSF_packString(&payload[off], in->f.units, 5U, capacity - off);
             break;
         }
 
         case CRSF_PARAM_TEXT_SELECTION: {
-            off += CRSF_packString(&payload[off], in->sel.options, CRSF_MAX_PARAM_STRING_LENGTH, CRSF_MAX_PARAM_SETTINGS_PAYLOAD - off);
+            if (capacity < 2U) {
+                return CRSF_ERROR_TYPE_LENGTH; // options terminator + value
+            }
+            off += CRSF_packString(&payload[off], in->sel.options, CRSF_MAX_PARAM_STRING_LENGTH, capacity - 1U);
             payload[off] = in->sel.value;
             off++;
-            if ((in->sel.hasOptData == 1U) && ((off + (3U * sizeof(uint8_t)) + CRSF_MIN_STRING_LENGTH) <= CRSF_MAX_PARAM_SETTINGS_PAYLOAD)) {
+            if ((in->sel.hasOptData == 1U) && ((off + (3U * sizeof(uint8_t)) + CRSF_MIN_STRING_LENGTH) <= capacity)) {
                 payload[off] = in->sel.min;
                 off++;
                 payload[off] = in->sel.max;
                 off++;
                 payload[off] = in->sel.def;
                 off++;
-                off += CRSF_packString(&payload[off], in->sel.units, 5U, CRSF_MAX_PARAM_SETTINGS_PAYLOAD - off);
+                off += CRSF_packString(&payload[off], in->sel.units, 5U, capacity - off);
             }
             break;
         }
 
         case CRSF_PARAM_STRING: {
-            off += CRSF_packString(&payload[off], in->str.value, CRSF_MAX_PARAM_STRING_LENGTH, CRSF_MAX_PARAM_SETTINGS_PAYLOAD - off);
+            const uint8_t reserved = (in->str.has_max_len != 0U) ? 1U : 0U;
+            if (capacity < (1U + reserved)) {
+                return CRSF_ERROR_TYPE_LENGTH;
+            }
+            off += CRSF_packString(&payload[off], in->str.value, CRSF_MAX_PARAM_STRING_LENGTH, capacity - reserved);
             if (in->str.has_max_len != 0U) {
                 payload[off] = in->str.max_len;
                 off++;
@@ -1321,6 +1327,9 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
         }
 
         case CRSF_PARAM_FOLDER: {
+            if ((in->folder.childrenCnt > sizeof(in->folder.children)) || (((uint16_t)in->folder.childrenCnt + 1U) > capacity)) {
+                return CRSF_ERROR_TYPE_LENGTH; // children list + 0xFF terminator must fit
+            }
             (void)memcpy(&payload[off], in->folder.children, in->folder.childrenCnt);
             off += in->folder.childrenCnt;
             payload[off] = 0xFF;
@@ -1328,14 +1337,22 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
             break;
         }
 
-        case CRSF_PARAM_INFO: off += CRSF_packString(&payload[off], in->info.text, CRSF_MAX_PARAM_STRING_LENGTH, CRSF_MAX_PARAM_SETTINGS_PAYLOAD - off); break;
+        case CRSF_PARAM_INFO:
+            if (capacity < 1U) {
+                return CRSF_ERROR_TYPE_LENGTH;
+            }
+            off += CRSF_packString(&payload[off], in->info.text, CRSF_MAX_PARAM_STRING_LENGTH, capacity);
+            break;
 
         case CRSF_PARAM_COMMAND:
+            if (capacity < 3U) {
+                return CRSF_ERROR_TYPE_LENGTH; // status + timeout + info terminator
+            }
             payload[off] = (uint8_t)in->cmd.status;
             off++;
             payload[off] = in->cmd.timeout;
             off++;
-            off += CRSF_packString(&payload[off], in->cmd.info, CRSF_MAX_PARAM_STRING_LENGTH, CRSF_MAX_PARAM_SETTINGS_PAYLOAD - off);
+            off += CRSF_packString(&payload[off], in->cmd.info, CRSF_MAX_PARAM_STRING_LENGTH, capacity - off);
             break;
 
         /*case CRSF_PARAM_INT8:
@@ -1380,6 +1397,9 @@ static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntr
                 return CRSF_ERROR_TYPE_LENGTH;
             }
             off += CRSF_unpackString(&payload[off], out->sel.options, CRSF_MAX_PARAM_STRING_LENGTH, length - off);
+            if (off >= length) {
+                return CRSF_ERROR_TYPE_LENGTH; // current value byte missing
+            }
             out->sel.value = payload[off];
             off++;
             out->sel.hasOptData = 0U;
@@ -1413,6 +1433,9 @@ static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntr
                 for (uint8_t ii = 0; ii < rem; ii++) {
                     if (payload[off] == 0xFFU) {
                         break;
+                    }
+                    if (ii >= sizeof(out->folder.children)) {
+                        return CRSF_ERROR_TYPE_LENGTH; // more children than the folder struct can hold
                     }
                     out->folder.children[ii] = payload[off];
                     off++;
@@ -1449,6 +1472,22 @@ static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntr
         default: return CRSF_ERROR_INVALID_FRAME;
     }
     return CRSF_SUCCESS;
+}
+#endif
+
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+/* Parse the data part of a complete parameter entry: parent, type (incl. hidden bit), name, type-specific value */
+static CRSF_Status_t CRSF_parseParamEntryData(CRSF_ParamSettingsEntry_t* entry, const uint8_t* data, uint8_t length) {
+    if (length < 2U) {
+        return CRSF_ERROR_TYPE_LENGTH; // parent + type
+    }
+    uint8_t off = 0;
+    entry->parent = data[off];
+    off++;
+    entry->type.byte = data[off];
+    off++;
+    off += CRSF_unpackString(&data[off], entry->name, CRSF_MAX_PARAM_STRING_LENGTH, length - off);
+    return CRSF_decodeParamEntry(entry->type.v, &(entry->payload), &data[off], length - off);
 }
 #endif
 

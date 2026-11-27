@@ -133,7 +133,7 @@ extern "C" {
 #define CRSF_WIRE_SIZE_ESP_NOW_MESSAGES         52U
 #define CRSF_WIRE_SIZE_PING                     2U
 #define CRSF_WIRE_SIZE_DEVICE_INFO_MIN          17U /* dest(1)+orig(1)+name(1 NUL min)+serial(4)+hw(4)+fw(4)+params_total(1)+param_ver(1) */
-#define CRSF_WIRE_SIZE_PARAM_ENTRY_MIN          5U  /* dest+orig+num+chunks+parent */
+#define CRSF_WIRE_SIZE_PARAM_ENTRY_MIN          5U  /* dest+orig+num+chunks + at least 1 entry data byte (continuation chunks carry raw data only) */
 #define CRSF_WIRE_SIZE_PARAM_READ               4U
 #define CRSF_WIRE_SIZE_PARAM_WRITE_MIN          4U /* dest+orig+param_num + at least 1 data byte */
 #define CRSF_WIRE_SIZE_COMMAND_MIN              3U /* dest+orig+cmd_id (minimum, before inner CRC) */
