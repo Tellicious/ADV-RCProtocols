@@ -6402,6 +6402,7 @@ static void test_build_cmd_screen_all(void** state) {
         p = put_cstr(p, "I2");
         *p++ = 2;
         *p++ = 1;
+        *p++ = 0; /* empty add_data (spec: single NUL) before possible_values */
         p = put_cstr(p, "A;B");
         assert_true((p - tmp) <= 32);
         test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, tmp, (uint8_t)(p - tmp),
@@ -6968,6 +6969,37 @@ static void test_regr_baro_vspeed_saturates(void** state) {
 }
 #endif
 
+#if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_RX)
+static void test_regr_cmd_popup_empty_add_data(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t frameLength;
+    const uint8_t pl[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START, 'H', 0, 'I', 0, 10, 1, 0, 'Y', 'e', 's', ';', 'N', 'o', 0};
+    const uint8_t withData[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START, 'H', 0, 'I', 0, 10, 1, 'S', 0, 5, 0, 9, 4, '%', 0, 'a', ';', 'b', 0};
+    const uint8_t truncData[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START, 'H', 0, 'I', 0, 10, 1, 'S', 0, 5, 0};
+    CRSF_init(&crsf);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, pl, sizeof(pl), frame, &frameLength);
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_int_equal(crsf.Command.payload.screen.popupMessageStart.add_data.present, 0);
+    assert_int_equal(crsf.Command.payload.screen.popupMessageStart.has_possible_values, 1);
+    assert_string_equal(crsf.Command.payload.screen.popupMessageStart.possible_values, "Yes;No");
+
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, withData, sizeof(withData), frame, &frameLength);
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_int_equal(crsf.Command.payload.screen.popupMessageStart.add_data.present, 1);
+    assert_string_equal(crsf.Command.payload.screen.popupMessageStart.add_data.selectionText, "S");
+    assert_int_equal(crsf.Command.payload.screen.popupMessageStart.add_data.maxValue, 9);
+    assert_string_equal(crsf.Command.payload.screen.popupMessageStart.add_data.unit, "%");
+    assert_string_equal(crsf.Command.payload.screen.popupMessageStart.possible_values, "a;b");
+
+    /* non-empty selectionText without the fields that must follow it */
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, truncData, sizeof(truncData), frame, &frameLength);
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization */
@@ -7475,6 +7507,9 @@ int main(void) {
 #endif
 #if CRSF_TEL_ENABLE_BAROALT_VSPEED && defined(CRSF_CONFIG_RX)
         cmocka_unit_test(test_regr_baro_vspeed_saturates),
+#endif
+#if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_RX)
+        cmocka_unit_test(test_regr_cmd_popup_empty_add_data),
 #endif
         /* @@REGR_LIST@@ */
     };

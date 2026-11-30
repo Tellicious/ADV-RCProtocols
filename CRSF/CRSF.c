@@ -1661,9 +1661,11 @@ static CRSF_Status_t CRSF_encodeCommandPayload(CRSF_CommandID_t commandID, const
                     payload[off] = in->screen.popupMessageStart.Close_button_option ? 1U : 0U;
                     off++;
 
-                    // Pack additional data if present
+                    // Additional data (optional). When it is not sent but possible values follow, an empty
+                    // add_data (single NUL byte) is written so that the receiver does not read them as selectionText.
+                    uint8_t writePossible = in->screen.popupMessageStart.has_possible_values ? 1U : 0U;
                     reqNextValues = (2U * CRSF_MIN_STRING_LENGTH) + (4U * sizeof(uint8_t));
-                    if (in->screen.popupMessageStart.add_data.present && ((off + reqNextValues) <= CRSF_MAX_COMMAND_PAYLOAD)) {
+                    if (in->screen.popupMessageStart.add_data.present && (in->screen.popupMessageStart.add_data.selectionText[0] != '\0') && ((off + reqNextValues) <= CRSF_MAX_COMMAND_PAYLOAD)) {
                         reqNextValues -= CRSF_MIN_STRING_LENGTH;
                         off += CRSF_packString(&payload[off], in->screen.popupMessageStart.add_data.selectionText, CRSF_MAX_COMMAND_PAYLOAD_STRINGS,
                                                CRSF_MAX_COMMAND_PAYLOAD - off - reqNextValues);
@@ -1675,16 +1677,16 @@ static CRSF_Status_t CRSF_encodeCommandPayload(CRSF_CommandID_t commandID, const
                         off++;
                         payload[off] = in->screen.popupMessageStart.add_data.defaultValue;
                         off++;
-                        reqNextValues -= (CRSF_MIN_STRING_LENGTH + (4U * sizeof(uint8_t)));
-                        off += CRSF_packString(&payload[off], in->screen.popupMessageStart.add_data.unit, 5U, CRSF_MAX_COMMAND_PAYLOAD - off - reqNextValues);
+                        off += CRSF_packString(&payload[off], in->screen.popupMessageStart.add_data.unit, 5U, CRSF_MAX_COMMAND_PAYLOAD - off);
+                    } else if (writePossible && ((off + 1U + CRSF_MIN_STRING_LENGTH) <= CRSF_MAX_COMMAND_PAYLOAD)) {
+                        payload[off] = 0U; // empty add_data
+                        off++;
+                    } else {
+                        writePossible = 0U; // possible values cannot be placed unambiguously
                     }
-
-                    reqNextValues = CRSF_MIN_STRING_LENGTH;
                     // Pack possible values if present
-                    if (in->screen.popupMessageStart.has_possible_values && ((off + reqNextValues) <= CRSF_MAX_COMMAND_PAYLOAD)) {
-                        reqNextValues -= CRSF_MIN_STRING_LENGTH;
-                        off += CRSF_packString(&payload[off], in->screen.popupMessageStart.possible_values, CRSF_MAX_COMMAND_PAYLOAD_STRINGS,
-                                               CRSF_MAX_COMMAND_PAYLOAD - off - reqNextValues);
+                    if (writePossible && ((off + CRSF_MIN_STRING_LENGTH) <= CRSF_MAX_COMMAND_PAYLOAD)) {
+                        off += CRSF_packString(&payload[off], in->screen.popupMessageStart.possible_values, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, CRSF_MAX_COMMAND_PAYLOAD - off);
                     }
                     break;
                 }
@@ -1923,28 +1925,36 @@ static CRSF_Status_t CRSF_decodeCommandPayload(CRSF_CommandID_t commandID, CRSF_
                     out->screen.popupMessageStart.Close_button_option = (payload[off] != 0U);
                     off++;
 
-                    // Additional data
-                    uint8_t strLen = (off < length) ? (uint8_t)(strnlen((const char*)(&payload[off]), length - off - 1U) + 1U) : 0U;
-                    out->screen.popupMessageStart.add_data.present = 0;
-                    if (length >= (strLen + off + 4U)) { // If additional data is present, it must contain value, minValue,maxValue and defaultValue
-                        out->screen.popupMessageStart.add_data.present = 1U;
-                        off += CRSF_unpackString(&payload[off], out->screen.popupMessageStart.add_data.selectionText, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, length - off - 4U);
-                        out->screen.popupMessageStart.add_data.value = payload[off];
-                        off++;
-                        out->screen.popupMessageStart.add_data.minValue = payload[off];
-                        off++;
-                        out->screen.popupMessageStart.add_data.maxValue = payload[off];
-                        off++;
-                        out->screen.popupMessageStart.add_data.defaultValue = payload[off];
-                        off++;
-                        off += CRSF_unpackString(&payload[off], out->screen.popupMessageStart.add_data.unit, 5U, length - off);
-                    }
+                    // Additional data (optional): absent if the frame ends here, a single NUL byte if empty
+                    out->screen.popupMessageStart.add_data.present = 0U;
+                    out->screen.popupMessageStart.add_data.selectionText[0] = '\0';
+                    out->screen.popupMessageStart.has_possible_values = 0U;
+                    out->screen.popupMessageStart.possible_values[0] = '\0';
+                    if (off < length) {
+                        if (payload[off] == 0U) {
+                            off++;
+                        } else {
+                            off += CRSF_unpackString(&payload[off], out->screen.popupMessageStart.add_data.selectionText, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, length - off);
+                            if (length < (off + 5U)) {
+                                return CRSF_ERROR_TYPE_LENGTH; // value, minValue, maxValue, defaultValue + unit terminator
+                            }
+                            out->screen.popupMessageStart.add_data.value = payload[off];
+                            off++;
+                            out->screen.popupMessageStart.add_data.minValue = payload[off];
+                            off++;
+                            out->screen.popupMessageStart.add_data.maxValue = payload[off];
+                            off++;
+                            out->screen.popupMessageStart.add_data.defaultValue = payload[off];
+                            off++;
+                            off += CRSF_unpackString(&payload[off], out->screen.popupMessageStart.add_data.unit, 5U, length - off);
+                            out->screen.popupMessageStart.add_data.present = 1U;
+                        }
 
-                    // Possible values
-                    out->screen.popupMessageStart.has_possible_values = 0;
-                    if (length > (off + 0U)) {
-                        out->screen.popupMessageStart.has_possible_values = 1;
-                        (void)CRSF_unpackString(&payload[off], out->screen.popupMessageStart.possible_values, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, length - off);
+                        // Possible values (optional)
+                        if (off < length) {
+                            out->screen.popupMessageStart.has_possible_values = 1U;
+                            (void)CRSF_unpackString(&payload[off], out->screen.popupMessageStart.possible_values, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, length - off);
+                        }
                     }
 
                     break;
