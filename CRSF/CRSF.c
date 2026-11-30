@@ -80,11 +80,11 @@ static void CRSF_unpackBaroAltVSpeed(const uint8_t* payload, CRSF_BaroAlt_VS_t* 
 #endif
 
 #if CRSF_ENABLE_RC_CHANNELS && defined(CRSF_CONFIG_TX)
-static void CRSF_packRC(uint8_t* payload, const uint16_t* channels);
+static void CRSF_packRC(uint8_t* payload, const CRSF_RC_Channels_t* rc);
 #endif
 
 #if CRSF_ENABLE_RC_CHANNELS && defined(CRSF_CONFIG_RX)
-static void CRSF_unpackRC(const uint8_t* payload, uint16_t* channels);
+static void CRSF_unpackRC(const uint8_t* payload, CRSF_RC_Channels_t* rc);
 #endif
 
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
@@ -374,7 +374,7 @@ CRSF_Status_t CRSF_buildFrame(CRSF_t* crsf, uint8_t bus_addr, CRSF_FrameType_t t
 
 #if CRSF_ENABLE_RC_CHANNELS && defined(CRSF_CONFIG_TX)
         case CRSF_FRAMETYPE_RC_CHANNELS_PACKED:
-            CRSF_packRC(payload, crsf->RC.channels);
+            CRSF_packRC(payload, &(crsf->RC));
             *frameLength += CRSF_WIRE_SIZE_RC_CHANNELS_PACKED;
             break;
 #endif
@@ -755,7 +755,7 @@ CRSF_Status_t CRSF_processFrame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameTy
 
 #if CRSF_ENABLE_RC_CHANNELS && defined(CRSF_CONFIG_RX)
         case CRSF_FRAMETYPE_RC_CHANNELS_PACKED:
-            CRSF_unpackRC(payload, crsf->RC.channels);
+            CRSF_unpackRC(payload, &(crsf->RC));
             UPDATE_FRESHNESS(RC_CHANNELS_PACKED);
             break;
 #endif
@@ -1190,25 +1190,25 @@ static void CRSF_unpackBaroAltVSpeed(const uint8_t* payload, CRSF_BaroAlt_VS_t* 
 #endif
 
 #if CRSF_ENABLE_RC_CHANNELS && defined(CRSF_CONFIG_TX)
-static void CRSF_packRC(uint8_t* payload, const uint16_t* channels) {
+static void CRSF_packRC(uint8_t* payload, const CRSF_RC_Channels_t* rc) {
 #if CRSF_USE_PACKED_RC_BITFIELDS
     CRSF_RC_Packed_t packed;
-    packed.ch0 = CRSF_RCUsToTicks(channels[0]);
-    packed.ch1 = CRSF_RCUsToTicks(channels[1]);
-    packed.ch2 = CRSF_RCUsToTicks(channels[2]);
-    packed.ch3 = CRSF_RCUsToTicks(channels[3]);
-    packed.ch4 = CRSF_RCUsToTicks(channels[4]);
-    packed.ch5 = CRSF_RCUsToTicks(channels[5]);
-    packed.ch6 = CRSF_RCUsToTicks(channels[6]);
-    packed.ch7 = CRSF_RCUsToTicks(channels[7]);
-    packed.ch8 = CRSF_RCUsToTicks(channels[8]);
-    packed.ch9 = CRSF_RCUsToTicks(channels[9]);
-    packed.ch10 = CRSF_RCUsToTicks(channels[10]);
-    packed.ch11 = CRSF_RCUsToTicks(channels[11]);
-    packed.ch12 = CRSF_RCUsToTicks(channels[12]);
-    packed.ch13 = CRSF_RCUsToTicks(channels[13]);
-    packed.ch14 = CRSF_RCUsToTicks(channels[14]);
-    packed.ch15 = CRSF_RCUsToTicks(channels[15]);
+    packed.ch0 = CRSF_RCUsToTicks(rc->channels[0]);
+    packed.ch1 = CRSF_RCUsToTicks(rc->channels[1]);
+    packed.ch2 = CRSF_RCUsToTicks(rc->channels[2]);
+    packed.ch3 = CRSF_RCUsToTicks(rc->channels[3]);
+    packed.ch4 = CRSF_RCUsToTicks(rc->channels[4]);
+    packed.ch5 = CRSF_RCUsToTicks(rc->channels[5]);
+    packed.ch6 = CRSF_RCUsToTicks(rc->channels[6]);
+    packed.ch7 = CRSF_RCUsToTicks(rc->channels[7]);
+    packed.ch8 = CRSF_RCUsToTicks(rc->channels[8]);
+    packed.ch9 = CRSF_RCUsToTicks(rc->channels[9]);
+    packed.ch10 = CRSF_RCUsToTicks(rc->channels[10]);
+    packed.ch11 = CRSF_RCUsToTicks(rc->channels[11]);
+    packed.ch12 = CRSF_RCUsToTicks(rc->channels[12]);
+    packed.ch13 = CRSF_RCUsToTicks(rc->channels[13]);
+    packed.ch14 = CRSF_RCUsToTicks(rc->channels[14]);
+    packed.ch15 = CRSF_RCUsToTicks(rc->channels[15]);
     (void)memcpy(payload, &packed, sizeof(packed));
 #else
     uint32_t bitBuf = 0;
@@ -1217,7 +1217,7 @@ static void CRSF_packRC(uint8_t* payload, const uint16_t* channels) {
 
     for (uint8_t ii = 0; ii < (uint8_t)CRSF_RC_CHANNELS; ii++) {
         // Map 1000..2000us <-> 172..1811 (11-bit)
-        int32_t ticks = CRSF_RCUsToTicks(channels[ii]);
+        int32_t ticks = CRSF_RCUsToTicks(rc->channels[ii]);
         uint16_t val = (uint16_t)ticks;
         bitBuf |= ((uint32_t)val & 0x7FFU) << bitCnt;
         bitCnt += 11U;
@@ -1234,26 +1234,26 @@ static void CRSF_packRC(uint8_t* payload, const uint16_t* channels) {
 #endif
 
 #if CRSF_ENABLE_RC_CHANNELS && defined(CRSF_CONFIG_RX)
-static void CRSF_unpackRC(const uint8_t* payload, uint16_t* channels) {
+static void CRSF_unpackRC(const uint8_t* payload, CRSF_RC_Channels_t* rc) {
 #if CRSF_USE_PACKED_RC_BITFIELDS
     CRSF_RC_Packed_t packed;
     (void)memcpy(&packed, payload, sizeof(packed));
-    channels[0] = CRSF_RCTicksToUs(packed.ch0);
-    channels[1] = CRSF_RCTicksToUs(packed.ch1);
-    channels[2] = CRSF_RCTicksToUs(packed.ch2);
-    channels[3] = CRSF_RCTicksToUs(packed.ch3);
-    channels[4] = CRSF_RCTicksToUs(packed.ch4);
-    channels[5] = CRSF_RCTicksToUs(packed.ch5);
-    channels[6] = CRSF_RCTicksToUs(packed.ch6);
-    channels[7] = CRSF_RCTicksToUs(packed.ch7);
-    channels[8] = CRSF_RCTicksToUs(packed.ch8);
-    channels[9] = CRSF_RCTicksToUs(packed.ch9);
-    channels[10] = CRSF_RCTicksToUs(packed.ch10);
-    channels[11] = CRSF_RCTicksToUs(packed.ch11);
-    channels[12] = CRSF_RCTicksToUs(packed.ch12);
-    channels[13] = CRSF_RCTicksToUs(packed.ch13);
-    channels[14] = CRSF_RCTicksToUs(packed.ch14);
-    channels[15] = CRSF_RCTicksToUs(packed.ch15);
+    rc->channels[0] = CRSF_RCTicksToUs(packed.ch0);
+    rc->channels[1] = CRSF_RCTicksToUs(packed.ch1);
+    rc->channels[2] = CRSF_RCTicksToUs(packed.ch2);
+    rc->channels[3] = CRSF_RCTicksToUs(packed.ch3);
+    rc->channels[4] = CRSF_RCTicksToUs(packed.ch4);
+    rc->channels[5] = CRSF_RCTicksToUs(packed.ch5);
+    rc->channels[6] = CRSF_RCTicksToUs(packed.ch6);
+    rc->channels[7] = CRSF_RCTicksToUs(packed.ch7);
+    rc->channels[8] = CRSF_RCTicksToUs(packed.ch8);
+    rc->channels[9] = CRSF_RCTicksToUs(packed.ch9);
+    rc->channels[10] = CRSF_RCTicksToUs(packed.ch10);
+    rc->channels[11] = CRSF_RCTicksToUs(packed.ch11);
+    rc->channels[12] = CRSF_RCTicksToUs(packed.ch12);
+    rc->channels[13] = CRSF_RCTicksToUs(packed.ch13);
+    rc->channels[14] = CRSF_RCTicksToUs(packed.ch14);
+    rc->channels[15] = CRSF_RCTicksToUs(packed.ch15);
 #else
     uint32_t bitBuf = 0;
     uint8_t bitCnt = 0;
@@ -1265,7 +1265,7 @@ static void CRSF_unpackRC(const uint8_t* payload, uint16_t* channels) {
             bitCnt += 8U;
         }
         // Map 1000..2000us <-> 172..1811 (11-bit)
-        channels[ii] = CRSF_RCTicksToUs((uint16_t)(bitBuf & 0x7FFU));
+        rc->channels[ii] = CRSF_RCTicksToUs((uint16_t)(bitBuf & 0x7FFU));
         bitBuf >>= 11U;
         bitCnt -= 11U;
     }
@@ -2009,14 +2009,16 @@ static inline void CRSF_packHSV(uint8_t* dest, uint16_t H, uint8_t S, uint8_t V)
 static inline uint8_t CRSF_unpackBE16(const uint8_t* src, void* value) {
     uint16_t be_value;
     (void)memcpy(&be_value, src, sizeof(uint16_t));
-    *(uint16_t*)value = BE16TOH(be_value);
+    const uint16_t host_value = BE16TOH(be_value);
+    (void)memcpy(value, &host_value, sizeof(uint16_t));
     return sizeof(uint16_t);
 }
 
 static inline uint8_t CRSF_unpackBE32(const uint8_t* src, void* value) {
     uint32_t be_value;
     (void)memcpy(&be_value, src, sizeof(uint32_t));
-    *(uint32_t*)value = BE32TOH(be_value);
+    const uint32_t host_value = BE32TOH(be_value);
+    (void)memcpy(value, &host_value, sizeof(uint32_t));
     return sizeof(uint32_t);
 }
 
