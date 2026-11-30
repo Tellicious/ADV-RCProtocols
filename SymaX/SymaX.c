@@ -381,10 +381,11 @@ static void SymaX_calcRCChannels(SymaX_t* SymaX, uint8_t address) {
     static const uint8_t startChans_1[] = {0x0a, 0x1A, 0x2a, 0x3A};
     static const uint8_t startChans_2[] = {0x2a, 0x0A, 0x42, 0x22};
     static const uint8_t startChans_3[] = {0x1a, 0x3A, 0x12, 0x32};
+    static const uint8_t chans_1E[] = {0x21, 0x41, 0x18, 0x38};
+    static const uint8_t chans_1F[] = {0x21, 0x41, 0x19, 0x39};
 
     uint8_t laddress = address & 0x1F;
     uint8_t ii;
-    uint32_t* pchans = (uint32_t*)SymaX->link.rf_channels; // avoid compiler warning
 
     if (laddress < 0x10) {
         if (laddress == 6) {
@@ -406,9 +407,9 @@ static void SymaX_calcRCChannels(SymaX_t* SymaX, uint8_t address) {
             SymaX->link.rf_channels[ii] = startChans_3[ii] + (laddress & 0x07);
         }
     } else if (laddress == 0x1e) {
-        *pchans = 0x38184121;
+        (void)memcpy(SymaX->link.rf_channels, chans_1E, sizeof(chans_1E));
     } else {
-        *pchans = 0x39194121;
+        (void)memcpy(SymaX->link.rf_channels, chans_1F, sizeof(chans_1F));
     }
 }
 
