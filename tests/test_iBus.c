@@ -1121,6 +1121,25 @@ static void test_regr_sensor_widths(void** state) {
     assert_int_equal(tx_frame[2], 0x83);
     assert_int_equal(tx_frame[3], 4);
 }
+
+/* Non-standard IDs: ground speed uses the standard ID, home distance / GPS heading / flight mode are aliases of
+   the standard sensors, home direction and RSSI stay custom IDs */
+static void test_regr_sensor_ids_aliases(void** state) {
+    (void)state;
+    assert_int_equal(IBUS_MEAS_TYPE_GROUND_SPEED, 0x13);
+    assert_int_equal(IBUS_MEAS_TYPE_HOME_DIST, IBUS_MEAS_TYPE_DIST);
+    assert_int_equal(IBUS_MEAS_TYPE_GPS_HEADING, IBUS_MEAS_TYPE_COG);
+    assert_int_equal(IBUS_MEAS_TYPE_FLIGHT_MODE, IBUS_MEAS_TYPE_MODE);
+    assert_int_equal(IBUS_MEAS_TYPE_HOME_DIR, 0x88);
+    assert_int_equal(IBUS_MEAS_TYPE_RSSI, 0x89);
+
+    iBus_t ibus;
+    iBus_init(&ibus);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_GROUND_SPEED), IBUS_SUCCESS);
+    assert_int_equal(ibus.sensors[1].size, 2);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_DIST), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_HOME_DIST), IBUS_ERROR_SENSOR_EXISTS); /* same sensor */
+}
 #endif
 
 static void test_regr_servo_frame_18ch_encoding(void** state) {
@@ -1225,6 +1244,9 @@ int main(void) {
         cmocka_unit_test(test_regr_sensor_widths),
 #endif
         cmocka_unit_test(test_regr_servo_frame_18ch_encoding),
+#if IBUS_ENABLE_TELEMETRY
+        cmocka_unit_test(test_regr_sensor_ids_aliases),
+#endif
         /* @@REGR_LIST@@ */
     };
 
