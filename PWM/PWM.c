@@ -76,30 +76,39 @@ PWM_Status_t PWM_processPacket(PWM_t* PWM, uint8_t channel, uint8_t rising, uint
         return PWM_ERROR_NULL_POINTER;
     }
 
-    if (rising == 1U) {
-        PWM->_riseTimer[channel] += timerCounter;
-    } else {
-        PWM->_fallTimer[channel] += timerCounter;
+    if (channel >= PWM_MAX_CHANNELS) {
+        return PWM_ERROR;
     }
+
+    const uint16_t channelMask = (uint16_t)(1U << channel);
+
+    if (rising == 1U) {
+        PWM->_riseTimer[channel] = timerCounter;
+        PWM->_risePending |= channelMask;
+        return PWM_WAIT;
+    }
+
+    if ((PWM->_risePending & channelMask) == 0U) {
+        return PWM_WAIT; /* falling edge without a preceding rising edge */
+    }
+    PWM->_risePending &= (uint16_t)~channelMask;
+
+    /* Width of this pulse modulo the timer period: handles a counter wrap inside every single pulse */
+    uint32_t width;
+    if (timerCounter >= PWM->_riseTimer[channel]) {
+        width = (uint32_t)timerCounter - (uint32_t)PWM->_riseTimer[channel];
+    } else {
+        width = (((uint32_t)PWM->_timerAutoReload + 1U) - (uint32_t)PWM->_riseTimer[channel]) + (uint32_t)timerCounter;
+    }
+    PWM->_widthAccumulator[channel] += width;
     PWM->_pulseCounter[channel]++;
 
-    if (PWM->_pulseCounter[channel] >= (PWM_SAMPLES_NUM * 2U)) {
-        if (PWM->_fallTimer[channel] > PWM->_riseTimer[channel]) {
-            {
-                float chVal = (((float)PWM->_fallTimer[channel] - (float)PWM->_riseTimer[channel]) * PWM->_freqMultiplier) / (float)PWM_SAMPLES_NUM;
-                PWM->channels[channel] = (uint16_t)chVal;
-            }
-        } else {
-            {
-                float chVal =
-                    ((((float)PWM->_fallTimer[channel] - (float)PWM->_riseTimer[channel]) + ((float)PWM->_timerAutoReload + 1.0f)) * PWM->_freqMultiplier) / (float)PWM_SAMPLES_NUM;
-                PWM->channels[channel] = (uint16_t)chVal;
-            }
-        }
-        PWM->_riseTimer[channel] = 0;
-        PWM->_fallTimer[channel] = 0;
+    if (PWM->_pulseCounter[channel] >= PWM_SAMPLES_NUM) {
+        float chVal = ((float)PWM->_widthAccumulator[channel] * PWM->_freqMultiplier) / (float)PWM_SAMPLES_NUM;
+        PWM->channels[channel] = (uint16_t)chVal;
+        PWM->_widthAccumulator[channel] = 0;
         PWM->_pulseCounter[channel] = 0;
-        PWM->_updatedChannels |= (1U << channel);
+        PWM->_updatedChannels |= channelMask;
     }
 
     if (PWM->_updatedChannels == ((1U << PWM_MAX_CHANNELS) - 1U)) {

@@ -61,6 +61,10 @@ extern "C" {
 #define PWM_SAMPLES_NUM 2U
 #endif
 
+#if (PWM_MAX_CHANNELS < 1) || (PWM_MAX_CHANNELS > 16)
+#error "PWM_MAX_CHANNELS must be between 1 and 16 (per-channel state is kept in 16-bit masks)"
+#endif
+
 /* Typedefs ------------------------------------------------------------------*/
 
 /**
@@ -87,12 +91,13 @@ typedef struct {
     uint32_t _packet_time;
 #endif
 
-    uint8_t _pulseCounter[PWM_MAX_CHANNELS];
+    uint8_t _pulseCounter[PWM_MAX_CHANNELS]; /** Complete pulses accumulated per channel */
     uint16_t _timerAutoReload;
     uint16_t _lastTimerCounter;
-    uint16_t _updatedChannels;
-    uint16_t _riseTimer[PWM_MAX_CHANNELS];
-    uint16_t _fallTimer[PWM_MAX_CHANNELS];
+    uint16_t _updatedChannels;                    /** Bitmask of channels updated in the current packet */
+    uint16_t _risePending;                        /** Bitmask of channels waiting for a falling edge */
+    uint16_t _riseTimer[PWM_MAX_CHANNELS];        /** Timer value at the last rising edge */
+    uint32_t _widthAccumulator[PWM_MAX_CHANNELS]; /** Sum of measured pulse widths, in timer ticks */
     float _freqMultiplier;
 } PWM_t;
 
@@ -127,7 +132,8 @@ void PWM_setTimestampCallback(PWM_t* PWM, uint32_t (*getTimestamp_ms)(void));
  * \param[in]       rising: 1 if rising edge, 0 if falling edge
  * \param[in]       timerCounter: Current timer counter value at edge detection
  *
- * \return          PWM_SUCCESS if packet is valid, PWM_WAIT if reception is in progress, an error otherwise
+ * \return          PWM_SUCCESS if packet is valid, PWM_WAIT if reception is in progress,
+ *                  PWM_ERROR if channel >= PWM_MAX_CHANNELS, PWM_ERROR_NULL_POINTER if PWM is NULL
  */
 PWM_Status_t PWM_processPacket(PWM_t* PWM, uint8_t channel, uint8_t rising, uint16_t timerCounter);
 
