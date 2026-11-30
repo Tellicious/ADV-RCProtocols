@@ -277,9 +277,13 @@ static inline void iBus_updateTimestamp(iBus_t* iBus, uint8_t frame_type) {
 #if IBUS_ENABLE_TELEMETRY
 static uint8_t iBus_getSensorSize(uint8_t type) {
     switch (type) {
-        /* 4-byte defaults */
+        /* 4-byte sensors: pressure, GPS lat/lon/alt, altitude, max altitude */
+        case IBUS_MEAS_TYPE_PRES:
         case IBUS_MEAS_TYPE_GPS_LAT:
-        case IBUS_MEAS_TYPE_GPS_LON: return 4;
+        case IBUS_MEAS_TYPE_GPS_LON:
+        case IBUS_MEAS_TYPE_GPS_ALT:
+        case IBUS_MEAS_TYPE_ALT:
+        case IBUS_MEAS_TYPE_ALT_MAX: return 4;
         /* 2-byte defaults */
         default: return 2;
     }

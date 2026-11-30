@@ -1060,6 +1060,69 @@ static void test_complete_servo_telemetry_workflow(void** state) {
  * MAIN TEST RUNNER
  * ============================================================================ */
 
+/* ============================================================================
+ * REGRESSION TESTS (v1.4.0)
+ * ============================================================================ */
+
+#if IBUS_ENABLE_TELEMETRY
+static void test_regr_sensor_ids_match_reference(void** state) {
+    (void)state;
+    assert_int_equal(IBUS_MEAS_TYPE_HEADING, 0x08);
+    assert_int_equal(IBUS_MEAS_TYPE_CLIMB, 0x09);
+    assert_int_equal(IBUS_MEAS_TYPE_COG, 0x0A);
+    assert_int_equal(IBUS_MEAS_TYPE_GPS_STATUS, 0x0B);
+    assert_int_equal(IBUS_MEAS_TYPE_ACC_X, 0x0C);
+    assert_int_equal(IBUS_MEAS_TYPE_ACC_Y, 0x0D);
+    assert_int_equal(IBUS_MEAS_TYPE_ACC_Z, 0x0E);
+    assert_int_equal(IBUS_MEAS_TYPE_VSPEED, 0x12);
+    assert_int_equal(IBUS_MEAS_TYPE_DIST, 0x14);
+    assert_int_equal(IBUS_MEAS_TYPE_ARMED, 0x15);
+    assert_int_equal(IBUS_MEAS_TYPE_MODE, 0x16);
+    assert_int_equal(IBUS_MEAS_TYPE_SPEED, 0x7E);
+    assert_int_equal(IBUS_MEAS_TYPE_GPS_LAT, 0x80);
+    assert_int_equal(IBUS_MEAS_TYPE_GPS_LON, 0x81);
+    assert_int_equal(IBUS_MEAS_TYPE_GPS_ALT, 0x82);
+    assert_int_equal(IBUS_MEAS_TYPE_ALT, 0x83);
+    assert_int_equal(IBUS_MEAS_TYPE_ALT_MAX, 0x84);
+}
+
+static void test_regr_sensor_ids_no_collisions(void** state) {
+    (void)state;
+    iBus_t ibus;
+    iBus_init(&ibus);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_HEADING), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_ACC_Y), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_CLIMB), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_ACC_X), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_GPS_LAT), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_COG), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_GPS_LON), IBUS_SUCCESS);
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_GPS_STATUS), IBUS_SUCCESS);
+}
+
+static void test_regr_sensor_widths(void** state) {
+    (void)state;
+    iBus_t ibus;
+    iBus_init(&ibus);
+    const iBus_SensorType_t four[] = {IBUS_MEAS_TYPE_PRES, IBUS_MEAS_TYPE_GPS_LAT, IBUS_MEAS_TYPE_GPS_LON, IBUS_MEAS_TYPE_GPS_ALT, IBUS_MEAS_TYPE_ALT, IBUS_MEAS_TYPE_ALT_MAX};
+    for (uint8_t ii = 0; ii < (uint8_t)(sizeof(four) / sizeof(four[0])); ii++) {
+        assert_int_equal(iBus_registerSensor(&ibus, four[ii]), IBUS_SUCCESS);
+        assert_int_equal(ibus.sensors[ii + 1U].size, 4);
+    }
+    assert_int_equal(iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_HEADING), IBUS_SUCCESS);
+    assert_int_equal(ibus.sensors[7].size, 2);
+
+    /* type reply for ALT (address 5) advertises 0x83 / 4 bytes */
+    uint8_t rx_frame[4];
+    uint8_t tx_frame[10];
+    uint8_t tx_len = 0;
+    create_type_request(rx_frame, 5);
+    assert_int_equal(iBus_handleTelemetryFromISR(&ibus, rx_frame, tx_frame, &tx_len), IBUS_TEL_REPLY_READY);
+    assert_int_equal(tx_frame[2], 0x83);
+    assert_int_equal(tx_frame[3], 4);
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization Tests */
@@ -1128,6 +1191,12 @@ int main(void) {
 
         /* Integration Tests */
         cmocka_unit_test(test_complete_servo_telemetry_workflow),
+#if IBUS_ENABLE_TELEMETRY
+        cmocka_unit_test(test_regr_sensor_ids_match_reference),
+        cmocka_unit_test(test_regr_sensor_ids_no_collisions),
+        cmocka_unit_test(test_regr_sensor_widths),
+#endif
+        /* @@REGR_LIST@@ */
     };
 
     printf("CTEST_FULL_OUTPUT\n");

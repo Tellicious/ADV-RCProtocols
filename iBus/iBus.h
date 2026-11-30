@@ -105,34 +105,37 @@ typedef enum {
  */
 #if IBUS_ENABLE_TELEMETRY
 typedef enum {
-    IBUS_MEAS_TYPE_INTERNAL_VOLTAGE = 0x00, /** decivolts (0.1V units) */
-    IBUS_MEAS_TYPE_TEMPERATURE = 0x01,      /** degrees Celsius */
+    IBUS_MEAS_TYPE_INTERNAL_VOLTAGE = 0x00, /** 0.01 V */
+    IBUS_MEAS_TYPE_TEMPERATURE = 0x01,      /** 0.1 degC with +40 degC offset: raw = (T + 40) * 10 */
     IBUS_MEAS_TYPE_RPM = 0x02,              /** revolutions per minute */
-    IBUS_MEAS_TYPE_EXTERNAL_VOLTAGE = 0x03, /** decivolts (0.1V units) */
-    IBUS_MEAS_TYPE_HEADING = 0x04,          /** degrees (0-359) */
-    IBUS_MEAS_TYPE_CURRENT = 0x05,          /** 0.01A units */
-    IBUS_MEAS_TYPE_CLIMB = 0x06,            /** m/s (vertical speed) */
-    IBUS_MEAS_TYPE_ACC_Z = 0x07,            /** m/s^2 */
-    IBUS_MEAS_TYPE_ACC_Y = 0x08,            /** m/s^2 */
-    IBUS_MEAS_TYPE_ACC_X = 0x09,            /** m/s^2 */
-    IBUS_MEAS_TYPE_VSPEED = 0x0A,           /** cm/s (some firmwares) */
-    IBUS_MEAS_TYPE_SPEED = 0x0B,            /** km/h */
-    IBUS_MEAS_TYPE_DIST = 0x0C,             /** meters */
-    IBUS_MEAS_TYPE_ARMED = 0x0D,            /** 0 = disarmed, 1 = armed */
-    IBUS_MEAS_TYPE_MODE = 0x0E,             /** flight mode ID */
-    IBUS_MEAS_TYPE_PRES = 0x41,             /** hPa (pressure) */
-    IBUS_MEAS_TYPE_COG = 0x80,              /** course over ground, degrees */
-    IBUS_MEAS_TYPE_GPS_STATUS = 0x81,       /** bitfield: sats, fix type */
-    IBUS_MEAS_TYPE_GPS_LON = 0x82,          /** 1E-7 deg (signed int32) */
-    IBUS_MEAS_TYPE_GPS_LAT = 0x83,          /** 1E-7 deg (signed int32) */
-    IBUS_MEAS_TYPE_ALT = 0x84,              /** meters */
+    IBUS_MEAS_TYPE_EXTERNAL_VOLTAGE = 0x03, /** 0.01 V */
+    IBUS_MEAS_TYPE_HEADING = 0x08,          /** compass heading, degrees (0-359) */
+    IBUS_MEAS_TYPE_CURRENT = 0x05,          /** battery current, 0.01 A */
+    IBUS_MEAS_TYPE_CLIMB = 0x09,            /** climb rate, 0.01 m/s (signed) */
+    IBUS_MEAS_TYPE_ACC_Z = 0x0E,            /** 0.01 m/s^2 (signed) */
+    IBUS_MEAS_TYPE_ACC_Y = 0x0D,            /** 0.01 m/s^2 (signed) */
+    IBUS_MEAS_TYPE_ACC_X = 0x0C,            /** 0.01 m/s^2 (signed) */
+    IBUS_MEAS_TYPE_VSPEED = 0x12,           /** vertical speed, 0.01 m/s (signed) */
+    IBUS_MEAS_TYPE_SPEED = 0x7E,            /** speed, km/h */
+    IBUS_MEAS_TYPE_DIST = 0x14,             /** distance from home, meters */
+    IBUS_MEAS_TYPE_ARMED = 0x15,            /** 0 = disarmed, 1 = armed */
+    IBUS_MEAS_TYPE_MODE = 0x16,             /** flight mode index */
+    IBUS_MEAS_TYPE_PRES = 0x41,             /** pressure sensor (4 bytes) */
+    IBUS_MEAS_TYPE_COG = 0x0A,              /** course over ground, 0.01 degrees */
+    IBUS_MEAS_TYPE_GPS_STATUS = 0x0B,       /** GPS status */
+    IBUS_MEAS_TYPE_GPS_LON = 0x81,          /** 1E-7 deg (signed int32, 4 bytes) */
+    IBUS_MEAS_TYPE_GPS_LAT = 0x80,          /** 1E-7 deg (signed int32, 4 bytes) */
+    IBUS_MEAS_TYPE_GPS_ALT = 0x82,          /** GPS altitude, 0.01 m (signed int32, 4 bytes) */
+    IBUS_MEAS_TYPE_ALT = 0x83,              /** altitude, 0.01 m (signed int32, 4 bytes) */
+    IBUS_MEAS_TYPE_ALT_MAX = 0x84,          /** maximum altitude, 0.01 m (signed int32, 4 bytes) */
+    /* 0x85-0x8A below are not assigned in the de-facto table: radios show them as raw "S85".."S8A" values */
     IBUS_MEAS_TYPE_HOME_DIST = 0x85,        /** meters */
     IBUS_MEAS_TYPE_GROUND_SPEED = 0x86,     /** km/h */
     IBUS_MEAS_TYPE_GPS_HEADING = 0x87,      /** degrees */
     IBUS_MEAS_TYPE_HOME_DIR = 0x88,         /** degrees */
     IBUS_MEAS_TYPE_RSSI = 0x89,             /** dBm or percent (radio dependent) */
     IBUS_MEAS_TYPE_FLIGHT_MODE = 0x8A,      /** flight mode ID string index */
-    IBUS_MEAS_TYPE_GALT = 0xF9,             /** meters (GPS altitude legacy) */
+    IBUS_MEAS_TYPE_GALT = 0xF9,             /** FlySky-native altitude, meters (signed, 2 bytes) */
     IBUS_MEAS_TYPE_GPS = 0xFD               /** compound GPS frame, multiple fields */
 } iBus_SensorType_t;
 
