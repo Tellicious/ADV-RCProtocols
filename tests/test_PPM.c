@@ -723,6 +723,34 @@ static void test_timer_overflow_multiple_times(void** state) {
 }
 
 /* ============================================================================
+ * REGRESSION TESTS (v1.4.0)
+ * ============================================================================ */
+
+static void test_regr_empty_sync_not_success(void** state) {
+    (void)state;
+    PPM_t ppm;
+    PPM_init(&ppm, TEST_TIMER_FREQ_1MHZ, TEST_TIMER_RELOAD_MAX);
+    /* first edge after init looks like a 6 ms gap */
+    assert_int_equal(PPM_processPacket(&ppm, 6000), PPM_WAIT);
+
+    /* complete frame, then a glitch splitting the sync gap in two */
+    uint16_t counter = 6000;
+    for (uint8_t ch = 0; ch < PPM_MAX_CHANNELS; ch++) {
+        counter += 1500;
+        (void)PPM_processPacket(&ppm, counter);
+    }
+    counter += 4000;
+    assert_int_equal(PPM_processPacket(&ppm, counter), PPM_WAIT);
+    counter += 4000;
+    assert_int_equal(PPM_processPacket(&ppm, counter), PPM_WAIT);
+#if PPM_ENABLE_STATS
+    uint32_t packets;
+    PPM_getStats(&ppm, &packets);
+    assert_int_equal(packets, 1); /* only the complete frame */
+#endif
+}
+
+/* ============================================================================
  * MAIN TEST RUNNER
  * ============================================================================ */
 
@@ -771,6 +799,9 @@ int main(void) {
         cmocka_unit_test(test_variable_pulse_widths),
         cmocka_unit_test(test_rapid_frame_processing),
         cmocka_unit_test(test_timer_overflow_multiple_times),
+        /* Regression tests (v1.4.0) */
+        cmocka_unit_test(test_regr_empty_sync_not_success),
+        /* @@REGR_LIST@@ */
     };
 
     printf("CTEST_FULL_OUTPUT\n");

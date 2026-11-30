@@ -86,7 +86,7 @@ PPM_Status_t PPM_processPacket(PPM_t* PPM, uint16_t timerCounter) {
     PPM->_lastTimerCounter = timerCounter;
 
     if (pulseLength > (int32_t)PPM->_packetEndTicks) {
-        if (PPM->_currentChannel < PPM_MAX_CHANNELS) {
+        if ((PPM->_currentChannel > 0U) && (PPM->_currentChannel < PPM_MAX_CHANNELS)) {
             PPM->_currentChannel = 0;
 #if PPM_ENABLE_STATS
             PPM->packets_total++;
