@@ -66,7 +66,7 @@ static void create_servo_frame(uint8_t* frame, const uint16_t* channels) {
     frame[0] = IBUS_SERVO_HDR0; // 0x20 (32 decimal - length)
     frame[1] = IBUS_SERVO_HDR1; // 0x40 (command)
 
-    for (uint8_t i = 0; i < IBUS_MAX_CHANNELS; i++) {
+    for (uint8_t i = 0; i < IBUS_SERVO_SLOTS; i++) {
         uint16_t val = (i < IBUS_MAX_CHANNELS && channels) ? channels[i] : 1500;
         frame[2 + i * 2] = (uint8_t)(val & 0xFF);
         frame[3 + i * 2] = (uint8_t)((val >> 8) & 0xFF);
@@ -430,9 +430,9 @@ static void test_process_RC_frame_boundary_values(void** state) {
     int result = iBus_processFrame(&ibus, frame);
     assert_int_equal(result, IBUS_SUCCESS);
 
-    // Verify extreme values were handled correctly
+    // Verify extreme values were handled correctly (slots carry 12-bit values; upper nibble belongs to channels 15-18)
     assert_int_equal(ibus.channels[0], 0);
-    assert_int_equal(ibus.channels[1], 65535);
+    assert_int_equal(ibus.channels[1], 0x0FFF);
     assert_int_equal(ibus.channels[2], 1000);
     assert_int_equal(ibus.channels[3], 2000);
 }
@@ -1123,6 +1123,34 @@ static void test_regr_sensor_widths(void** state) {
 }
 #endif
 
+static void test_regr_servo_frame_18ch_encoding(void** state) {
+    (void)state;
+    iBus_t ibus;
+    iBus_init(&ibus);
+    const uint16_t ch[18] = {1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000, 1050, 1150, 1250, 1350, 1450, 1550, 1950};
+    uint8_t frame[IBUS_SERVO_FRAME_LEN];
+    frame[0] = IBUS_SERVO_HDR0;
+    frame[1] = IBUS_SERVO_HDR1;
+    for (uint8_t ii = 0; ii < IBUS_SERVO_SLOTS; ii++) {
+        frame[2U + (2U * ii)] = (uint8_t)(ch[ii] & 0xFFU);
+        frame[3U + (2U * ii)] = (uint8_t)((ch[ii] >> 8) & 0x0FU);
+    }
+    for (uint8_t kk = 0; kk < 4U; kk++) {
+        const uint16_t v = ch[IBUS_SERVO_SLOTS + kk];
+        frame[3U + (6U * kk)] |= (uint8_t)((v & 0x0FU) << 4);
+        frame[5U + (6U * kk)] |= (uint8_t)(((v >> 4) & 0x0FU) << 4);
+        frame[7U + (6U * kk)] |= (uint8_t)(((v >> 8) & 0x0FU) << 4);
+    }
+    const uint16_t csum = test_calc_checksum(frame, IBUS_SERVO_FRAME_LEN - 2U);
+    frame[30] = (uint8_t)(csum & 0xFFU);
+    frame[31] = (uint8_t)(csum >> 8);
+
+    assert_int_equal(iBus_processFrame(&ibus, frame), IBUS_SUCCESS);
+    for (uint8_t ii = 0; ii < IBUS_MAX_CHANNELS; ii++) {
+        assert_int_equal(ibus.channels[ii], ch[ii]);
+    }
+}
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization Tests */
@@ -1196,6 +1224,7 @@ int main(void) {
         cmocka_unit_test(test_regr_sensor_ids_no_collisions),
         cmocka_unit_test(test_regr_sensor_widths),
 #endif
+        cmocka_unit_test(test_regr_servo_frame_18ch_encoding),
         /* @@REGR_LIST@@ */
     };
 

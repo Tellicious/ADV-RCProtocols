@@ -120,8 +120,8 @@ iBus_Status_t iBus_processFrame(iBus_t* iBus, const uint8_t* frame) {
     }
 
     uint8_t i = 2U;
-    for (uint8_t ch = 0; ch < IBUS_MAX_CHANNELS; ch++) {
-        iBus->channels[ch] = (uint16_t)((uint16_t)frame[i] | ((uint16_t)frame[i + 1U] << 8U));
+    for (uint8_t ch = 0; (ch < IBUS_MAX_CHANNELS) && (ch < IBUS_SERVO_SLOTS); ch++) {
+        iBus->channels[ch] = (uint16_t)((uint16_t)frame[i] | (((uint16_t)frame[i + 1U] & 0x0FU) << 8U));
         i += 2U;
     }
 #if IBUS_ENABLE_FRESHNESS_CHECK

@@ -65,9 +65,14 @@ extern "C" {
 #define IBUS_MAX_CHANNELS 14U
 #endif
 
+#if (IBUS_MAX_CHANNELS < 1) || (IBUS_MAX_CHANNELS > 14)
+#error "IBUS_MAX_CHANNELS must be between 1 and 14"
+#endif
+
 /* iBus Protocol Constants ---------------------------------------------------*/
 
 #define IBUS_SERVO_FRAME_LEN     32U   /** 0x20 bytes total. */
+#define IBUS_SERVO_SLOTS         14U   /** 2-byte channel slots per servo frame (upper nibbles are reserved for channels 15-18). */
 #define IBUS_SERVO_HDR0          0x20U /** Length field. */
 #define IBUS_SERVO_HDR1          0x40U /** Command code. */
 
