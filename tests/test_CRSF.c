@@ -6918,9 +6918,11 @@ static void test_regr_cmd_popup_bounds(void** state) {
     const uint8_t minimal[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START};
     const uint8_t mandatoryOnly[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START, 'H', 0, 'I', 0, 5, 1};
     CRSF_init(&crsf);
-    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, minimal, sizeof(minimal), frame, &frameLength);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, minimal, sizeof(minimal), frame,
+                                &frameLength);
     assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
-    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, mandatoryOnly, sizeof(mandatoryOnly), frame, &frameLength);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, mandatoryOnly,
+                                sizeof(mandatoryOnly), frame, &frameLength);
     assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
     assert_string_equal(crsf.Command.payload.screen.popupMessageStart.Header, "H");
     assert_string_equal(crsf.Command.payload.screen.popupMessageStart.Info_message, "I");
@@ -6945,6 +6947,24 @@ static void test_regr_cmd_bind_id_bounds(void** state) {
     assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_CRSF_RECEIVER, CRSF_FRAMETYPE_COMMAND, 0, frame, &frameLength), CRSF_ERROR_TYPE_LENGTH);
     crsf.Command.payload.crossfire.setBindId.len = 4U;
     assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_CRSF_RECEIVER, CRSF_FRAMETYPE_COMMAND, 0, frame, &frameLength), CRSF_SUCCESS);
+}
+#endif
+
+#if CRSF_TEL_ENABLE_BAROALT_VSPEED && defined(CRSF_CONFIG_RX)
+static void test_regr_baro_vspeed_saturates(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t frameLength = 0;
+    const int16_t in[] = {2700, 5000, INT16_MAX, -2700, -5000, INT16_MIN + 1};
+    const int8_t out[] = {127, 127, 127, -127, -127, -127};
+    CRSF_init(&crsf);
+    for (uint8_t ii = 0; ii < (uint8_t)(sizeof(in) / sizeof(in[0])); ii++) {
+        crsf.BaroAlt_VS.altitude = 0;
+        crsf.BaroAlt_VS.vertical_speed = in[ii];
+        assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_BAROALT_VSPEED, 0, frame, &frameLength), CRSF_SUCCESS);
+        assert_int_equal((int8_t)frame[CRSF_STD_HDR_SIZE + 2U], out[ii]);
+    }
 }
 #endif
 
@@ -7452,6 +7472,9 @@ int main(void) {
 #endif
 #if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_TX)
         cmocka_unit_test(test_regr_cmd_bind_id_bounds),
+#endif
+#if CRSF_TEL_ENABLE_BAROALT_VSPEED && defined(CRSF_CONFIG_RX)
+        cmocka_unit_test(test_regr_baro_vspeed_saturates),
 #endif
         /* @@REGR_LIST@@ */
     };

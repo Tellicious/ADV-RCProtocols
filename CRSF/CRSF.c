@@ -1148,8 +1148,11 @@ static void CRSF_packBaroAltVSpeed(uint8_t* payload, const CRSF_BaroAlt_VS_t* ba
     if (baroAltVS->vertical_speed == 0) {
         vsPacked = 0;
     } else {
-        float vsF = roundf(logf((ABS((float)baroAltVS->vertical_speed) / Kl) + 1.0f) / Kr) * (float)SIGN(baroAltVS->vertical_speed);
-        vsPacked = (int8_t)vsF;
+        float vsAbs = roundf(logf((ABS((float)baroAltVS->vertical_speed) / Kl) + 1.0f) / Kr);
+        if (vsAbs > 127.0f) {
+            vsAbs = 127.0f;
+        }
+        vsPacked = (int8_t)(vsAbs * (float)SIGN(baroAltVS->vertical_speed));
     }
 #endif /* CRSF_USE_BAROALT_LUT */
 
