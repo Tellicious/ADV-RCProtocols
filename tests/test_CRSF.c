@@ -4961,7 +4961,7 @@ static void test_build_cmd_ack_all(void** state) {
     /* min command */
     {
         CRSF_t crsf;
-        uint8_t builtFrame[128], frameLength = 0, goldenFrame[128], goldenLength = 0, p[3];
+        uint8_t builtFrame[128], frameLength = 0, goldenFrame[128], goldenLength = 0, p[4];
         CRSF_init(&crsf);
         crsf.Command.dest_address = CRSF_ADDRESS_FLIGHT_CONTROLLER;
         crsf.Command.origin_address = CRSF_ADDRESS_RADIO_TRANSMITTER;
@@ -4974,7 +4974,8 @@ static void test_build_cmd_ack_all(void** state) {
         p[0] = CRSF_CMDID_FC;
         p[1] = CRSF_CMD_FC_FORCE_DISARM;
         p[2] = 1;
-        test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_COMMAND_ACK, p, 3, goldenFrame,
+        p[3] = 0; /* empty Information string is still NUL-terminated */
+        test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_COMMAND_ACK, p, 4, goldenFrame,
                                     &goldenLength);
         assert_int_equal(frameLength, goldenLength);
         assert_memory_equal(builtFrame, goldenFrame, frameLength);
@@ -6980,13 +6981,15 @@ static void test_regr_cmd_popup_empty_add_data(void** state) {
     const uint8_t withData[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START, 'H', 0, 'I', 0, 10, 1, 'S', 0, 5, 0, 9, 4, '%', 0, 'a', ';', 'b', 0};
     const uint8_t truncData[] = {CRSF_CMD_SCREEN_POPUP_MESSAGE_START, 'H', 0, 'I', 0, 10, 1, 'S', 0, 5, 0};
     CRSF_init(&crsf);
-    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, pl, sizeof(pl), frame, &frameLength);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, pl, sizeof(pl), frame,
+                                &frameLength);
     assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
     assert_int_equal(crsf.Command.payload.screen.popupMessageStart.add_data.present, 0);
     assert_int_equal(crsf.Command.payload.screen.popupMessageStart.has_possible_values, 1);
     assert_string_equal(crsf.Command.payload.screen.popupMessageStart.possible_values, "Yes;No");
 
-    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, withData, sizeof(withData), frame, &frameLength);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, withData, sizeof(withData),
+                                frame, &frameLength);
     assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
     assert_int_equal(crsf.Command.payload.screen.popupMessageStart.add_data.present, 1);
     assert_string_equal(crsf.Command.payload.screen.popupMessageStart.add_data.selectionText, "S");
@@ -6995,7 +6998,8 @@ static void test_regr_cmd_popup_empty_add_data(void** state) {
     assert_string_equal(crsf.Command.payload.screen.popupMessageStart.possible_values, "a;b");
 
     /* non-empty selectionText without the fields that must follow it */
-    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, truncData, sizeof(truncData), frame, &frameLength);
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_SCREEN, truncData, sizeof(truncData),
+                                frame, &frameLength);
     assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
 }
 #endif
@@ -7027,6 +7031,47 @@ static void test_regr_param_entry_out_of_range(void** state) {
     assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength), CRSF_SUCCESS);
     assert_int_equal(frameLength, sizeof(withName) + 4U);
     assert_memory_equal(&frame[CRSF_STD_HDR_SIZE], withName, sizeof(withName));
+}
+#endif
+
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+static void test_regr_param_entry_encoder_conformance(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t frameLength = 0;
+    const uint8_t* data = &frame[CRSF_STD_HDR_SIZE + 4U]; /* parent, type, name... */
+
+    CRSF_init(&crsf);
+    crsf.ParamSettingsEntry.type.v = CRSF_PARAM_TEXT_SELECTION;
+    strcpy(crsf.ParamSettingsEntry.name, "N");
+    strcpy(crsf.ParamSettingsEntry.payload.sel.options, "a;b");
+    crsf.ParamSettingsEntry.payload.sel.value = 1;
+    crsf.ParamSettingsEntry.payload.sel.hasOptData = 0; /* ignored by the encoder */
+    crsf.ParamSettingsEntry.payload.sel.max = 1;
+    assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength), CRSF_SUCCESS);
+    const uint8_t selExpected[] = {0, CRSF_PARAM_TEXT_SELECTION, 'N', 0, 'a', ';', 'b', 0, 1, 0, 1, 0, 0};
+    assert_int_equal(frameLength, CRSF_STD_HDR_SIZE + 4U + sizeof(selExpected) + CRSF_CRC_SIZE);
+    assert_memory_equal(data, selExpected, sizeof(selExpected));
+
+    CRSF_init(&crsf);
+    crsf.ParamSettingsEntry.type.v = CRSF_PARAM_STRING;
+    strcpy(crsf.ParamSettingsEntry.name, "N");
+    strcpy(crsf.ParamSettingsEntry.payload.str.value, "x");
+    crsf.ParamSettingsEntry.payload.str.has_max_len = 0; /* ignored by the encoder */
+    crsf.ParamSettingsEntry.payload.str.max_len = 12;
+    assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength), CRSF_SUCCESS);
+    const uint8_t strExpected[] = {0, CRSF_PARAM_STRING, 'N', 0, 'x', 0, 12};
+    assert_int_equal(frameLength, CRSF_STD_HDR_SIZE + 4U + sizeof(strExpected) + CRSF_CRC_SIZE);
+    assert_memory_equal(data, strExpected, sizeof(strExpected));
+
+    CRSF_t rx;
+    CRSF_FrameType_t frameType;
+    const uint8_t emptyInfo[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 5, 0, 0, CRSF_PARAM_INFO, 'N', 0, 0};
+    CRSF_init(&rx);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, emptyInfo, sizeof(emptyInfo));
+    assert_int_equal(CRSF_processFrame(&rx, frame, &frameType), CRSF_SUCCESS);
+    assert_string_equal(rx.ParamSettingsEntry.payload.info.text, "");
 }
 #endif
 
@@ -7543,6 +7588,9 @@ int main(void) {
 #endif
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
         cmocka_unit_test(test_regr_param_entry_out_of_range),
+#endif
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+        cmocka_unit_test(test_regr_param_entry_encoder_conformance),
 #endif
         /* @@REGR_LIST@@ */
     };

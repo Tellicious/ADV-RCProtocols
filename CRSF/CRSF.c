@@ -1298,34 +1298,30 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
         }
 
         case CRSF_PARAM_TEXT_SELECTION: {
-            if (capacity < 2U) {
-                return CRSF_ERROR_TYPE_LENGTH; // options terminator + value
+            if (capacity < (1U + (4U * sizeof(uint8_t)) + 1U)) {
+                return CRSF_ERROR_TYPE_LENGTH; // options terminator, value, min, max, default, unit terminator
             }
-            off += CRSF_packString(&payload[off], in->sel.options, CRSF_MAX_PARAM_STRING_LENGTH, capacity - 1U);
+            off += CRSF_packString(&payload[off], in->sel.options, CRSF_MAX_PARAM_STRING_LENGTH, capacity - ((4U * sizeof(uint8_t)) + 1U));
             payload[off] = in->sel.value;
             off++;
-            if ((in->sel.hasOptData == 1U) && ((off + (3U * sizeof(uint8_t)) + CRSF_MIN_STRING_LENGTH) <= capacity)) {
-                payload[off] = in->sel.min;
-                off++;
-                payload[off] = in->sel.max;
-                off++;
-                payload[off] = in->sel.def;
-                off++;
-                off += CRSF_packString(&payload[off], in->sel.units, 5U, capacity - off);
-            }
+            payload[off] = in->sel.min;
+            off++;
+            payload[off] = in->sel.max;
+            off++;
+            payload[off] = in->sel.def;
+            off++;
+            off += CRSF_packString(&payload[off], in->sel.units, 5U, capacity - off);
             break;
         }
 
         case CRSF_PARAM_STRING: {
-            const uint8_t reserved = (in->str.has_max_len != 0U) ? 1U : 0U;
-            if (capacity < (1U + reserved)) {
-                return CRSF_ERROR_TYPE_LENGTH;
+            /* The spec always carries String_max_length after the value (has_max_len is decode-only) */
+            if (capacity < 2U) {
+                return CRSF_ERROR_TYPE_LENGTH; // value terminator + max length
             }
-            off += CRSF_packString(&payload[off], in->str.value, CRSF_MAX_PARAM_STRING_LENGTH, capacity - reserved);
-            if (in->str.has_max_len != 0U) {
-                payload[off] = in->str.max_len;
-                off++;
-            }
+            off += CRSF_packString(&payload[off], in->str.value, CRSF_MAX_PARAM_STRING_LENGTH, capacity - 1U);
+            payload[off] = in->str.max_len;
+            off++;
             break;
         }
 
@@ -1358,7 +1354,8 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
             off += CRSF_packString(&payload[off], in->cmd.info, CRSF_MAX_PARAM_STRING_LENGTH, capacity - off);
             break;
 
-        case CRSF_PARAM_OUT_OF_RANGE: break; // no value
+        case CRSF_PARAM_OUT_OF_RANGE:
+            break; // no value
 
         /*case CRSF_PARAM_INT8:
         case CRSF_PARAM_UINT8:
@@ -1451,7 +1448,8 @@ static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntr
         }
 
         case CRSF_PARAM_INFO:
-            if (length < (off + 2U)) {
+            /* an empty info string (single NUL) is valid, an unterminated one is truncated */
+            if (memchr(&payload[off], 0, length - off) == NULL) {
                 return CRSF_ERROR_TYPE_LENGTH;
             }
             (void)CRSF_unpackString(&payload[off], out->info.text, CRSF_MAX_PARAM_STRING_LENGTH, length - off);
@@ -1468,7 +1466,8 @@ static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntr
             (void)CRSF_unpackString(&payload[off], out->cmd.info, CRSF_MAX_PARAM_STRING_LENGTH, length - off);
             break;
 
-        case CRSF_PARAM_OUT_OF_RANGE: break; // end of parameter list / requested number out of range: no value
+        case CRSF_PARAM_OUT_OF_RANGE:
+            break; // end of parameter list / requested number out of range: no value
 
         /*case CRSF_PARAM_INT8:
         case CRSF_PARAM_UINT8:
@@ -1511,10 +1510,8 @@ static CRSF_Status_t CRSF_encodeCommandPayload(CRSF_CommandID_t commandID, const
             payload[off] = in->ACK.Action;
             off++;
 
-            // Add information string if present and space available
-            if (in->ACK.Information[0] != '\0') {
-                off += CRSF_packString(&payload[off], in->ACK.Information, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, CRSF_MAX_COMMAND_PAYLOAD - off);
-            }
+            // Information is a NUL-terminated string: an empty one is sent as a single NUL byte
+            off += CRSF_packString(&payload[off], in->ACK.Information, CRSF_MAX_COMMAND_PAYLOAD_STRINGS, CRSF_MAX_COMMAND_PAYLOAD - off);
             break;
 
         case CRSF_CMDID_FC:
@@ -1669,7 +1666,8 @@ static CRSF_Status_t CRSF_encodeCommandPayload(CRSF_CommandID_t commandID, const
                     // add_data (single NUL byte) is written so that the receiver does not read them as selectionText.
                     uint8_t writePossible = in->screen.popupMessageStart.has_possible_values ? 1U : 0U;
                     reqNextValues = (2U * CRSF_MIN_STRING_LENGTH) + (4U * sizeof(uint8_t));
-                    if (in->screen.popupMessageStart.add_data.present && (in->screen.popupMessageStart.add_data.selectionText[0] != '\0') && ((off + reqNextValues) <= CRSF_MAX_COMMAND_PAYLOAD)) {
+                    if (in->screen.popupMessageStart.add_data.present && (in->screen.popupMessageStart.add_data.selectionText[0] != '\0')
+                        && ((off + reqNextValues) <= CRSF_MAX_COMMAND_PAYLOAD)) {
                         reqNextValues -= CRSF_MIN_STRING_LENGTH;
                         off += CRSF_packString(&payload[off], in->screen.popupMessageStart.add_data.selectionText, CRSF_MAX_COMMAND_PAYLOAD_STRINGS,
                                                CRSF_MAX_COMMAND_PAYLOAD - off - reqNextValues);
