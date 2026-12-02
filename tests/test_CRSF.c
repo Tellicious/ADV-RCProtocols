@@ -7075,6 +7075,29 @@ static void test_regr_param_entry_encoder_conformance(void** state) {
 }
 #endif
 
+#if CRSF_ENABLE_COMMAND
+/* OSD button bits follow the spec (bit 7 = Enter ... bit 3 = Right) */
+static void test_regr_cmd_osd_button_bits(void** state) {
+    (void)state;
+    CRSF_CommandPayload_t p;
+    memset(&p, 0, sizeof(p));
+    p.OSD.enter = 1;
+    assert_int_equal(p.OSD.buttons, 0x80);
+    p.OSD.buttons = 0;
+    p.OSD.up = 1;
+    assert_int_equal(p.OSD.buttons, 0x40);
+    p.OSD.buttons = 0;
+    p.OSD.down = 1;
+    assert_int_equal(p.OSD.buttons, 0x20);
+    p.OSD.buttons = 0;
+    p.OSD.left = 1;
+    assert_int_equal(p.OSD.buttons, 0x10);
+    p.OSD.buttons = 0;
+    p.OSD.right = 1;
+    assert_int_equal(p.OSD.buttons, 0x08);
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization */
@@ -7591,6 +7614,9 @@ int main(void) {
 #endif
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
         cmocka_unit_test(test_regr_param_entry_encoder_conformance),
+#endif
+#if CRSF_ENABLE_COMMAND
+        cmocka_unit_test(test_regr_cmd_osd_button_bits),
 #endif
         /* @@REGR_LIST@@ */
     };
