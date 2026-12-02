@@ -76,7 +76,7 @@ extern "C" {
 
 #if CRSF_MAX_COMMAND_PAYLOAD_STRINGS > CRSF_MAX_COMMAND_PAYLOAD - 3
 #undef CRSF_MAX_COMMAND_PAYLOAD_STRINGS
-#define CRSF_MAX_COMMAND_PAYLOAD_STRINGS CRSF_MAX_COMMAND_PAYLOAD - 3
+#define CRSF_MAX_COMMAND_PAYLOAD_STRINGS (CRSF_MAX_COMMAND_PAYLOAD - 3)
 #endif
 
 #ifndef CRSF_MAX_MAVLINK_PAYLOAD
@@ -102,6 +102,17 @@ extern "C" {
 #define CRSF_STD_HDR_SIZE                       3U  /* addr,len,type */
 #define CRSF_CRC_SIZE                           1U
 #define CRSF_MAX_PAYLOAD_LEN                    (CRSF_MAX_FRAME_LEN - CRSF_CRC_SIZE - CRSF_STD_HDR_SIZE)
+
+/* Limits of the configurable sizes: outside them the encoder would write past the 64-byte frame */
+#if (CRSF_MAX_COMMAND_PAYLOAD < 6) || (CRSF_MAX_COMMAND_PAYLOAD > (CRSF_MAX_PAYLOAD_LEN - 4U))
+#error "CRSF_MAX_COMMAND_PAYLOAD must be between 6 and 56 (dest, origin, command ID and inner CRC use 4 of the 60 payload bytes; the pop-up message encoder needs 6)"
+#endif
+#if (CRSF_MAX_MAVLINK_PAYLOAD < 1) || (CRSF_MAX_MAVLINK_PAYLOAD > (CRSF_MAX_PAYLOAD_LEN - 2U))
+#error "CRSF_MAX_MAVLINK_PAYLOAD must be between 1 and 58 (chunk indices and data size use 2 of the 60 payload bytes)"
+#endif
+#if (CRSF_MAX_PARAM_DATA_LEN < 1) || (CRSF_MAX_PARAM_DATA_LEN > (CRSF_MAX_PAYLOAD_LEN - 3U))
+#error "CRSF_MAX_PARAM_DATA_LEN must be between 1 and 57 (dest, origin and parameter number use 3 of the 60 payload bytes)"
+#endif
 
 /* Wire payload sizes (bytes) ----------------------------------------------- */
 /* Fixed-size frames: exact payload size on the wire.                         */

@@ -57,8 +57,10 @@ if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_CURRENT_SOURCE_DIR})
         --coverage
         -O0
         -g3
-        $<$<PLATFORM_ID:Windows>:-mno-ms-bitfields>
     )
+    if(WIN32)
+        list(APPEND compiler_OPTS -mno-ms-bitfields) # MinGW: GCC struct layout for the packed structs
+    endif()
 
    
     # Enable CTest testing functionality
@@ -80,7 +82,7 @@ if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_CURRENT_SOURCE_DIR})
         target_link_options(${TARGET_NAME} PRIVATE --coverage)
         add_test(NAME ${TARGET_NAME} COMMAND ${TARGET_NAME})
     endfunction()
-
+    
     #PWM tests
     # RX minimal
     add_protocol_test(PWM test_PWM_rx_minimal "PWM_ENABLE_STATS=0;PWM_ENABLE_FRESHNESS_CHECK=0")
@@ -104,7 +106,7 @@ if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_CURRENT_SOURCE_DIR})
     add_protocol_test(SymaX test_SymaX_rx_complete "SYMAX_CONFIG_RX;SYMAX_ENABLE_FRESHNESS_CHECK;SYMAX_ENABLE_STATS;SYMAX_ENABLE_FLAGS;SYMAX_ENABLE_TRIM_DATA;SYMAX_TEST_ID")
     # TX and RX combined tests
     add_protocol_test(SymaX test_SymaX_mixed_tx_rx "SYMAX_CONFIG_TX;SYMAX_CONFIG_RX;SYMAX_ENABLE_STATS;SYMAX_ENABLE_FLAGS;SYMAX_ENABLE_TRIM_DATA;SYMAX_TEST_ID")
-
+    
 
     # iBus tests
     # RX minimal: RC only, no telemetry and no stats/freshness
@@ -117,6 +119,16 @@ if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_CURRENT_SOURCE_DIR})
     add_protocol_test(iBus test_iBus_rx_full "IBUS_ENABLE_TELEMETRY=1;IBUS_ENABLE_STATS=1;IBUS_ENABLE_FRESHNESS_CHECK=1")
 
     # CRSF tests
+    # CRSF size limits: out-of-range values must stop the build with the matching #error, the limits themselves must build
+    function(add_crsf_limit_test TARGET_NAME DEFS EXPECTED)
+        add_test(NAME ${TARGET_NAME} COMMAND ${CMAKE_C_COMPILER} ${compiler_OPTS} -std=gnu11 -fsyntax-only ${DEFS} -I${CMAKE_SOURCE_DIR}/CRSF ${CMAKE_SOURCE_DIR}/CRSF/CRSF.c)
+        set_tests_properties(${TARGET_NAME} PROPERTIES PASS_REGULAR_EXPRESSION "${EXPECTED}")
+    endfunction()
+    add_crsf_limit_test(test_CRSF_limit_command_payload_max "-DCRSF_MAX_COMMAND_PAYLOAD=57" "CRSF_MAX_COMMAND_PAYLOAD must be between")
+    add_crsf_limit_test(test_CRSF_limit_command_payload_min "-DCRSF_MAX_COMMAND_PAYLOAD=5" "CRSF_MAX_COMMAND_PAYLOAD must be between")
+    add_crsf_limit_test(test_CRSF_limit_mavlink_payload "-DCRSF_MAX_MAVLINK_PAYLOAD=59" "CRSF_MAX_MAVLINK_PAYLOAD must be between")
+    add_crsf_limit_test(test_CRSF_limit_param_data "-DCRSF_MAX_PARAM_DATA_LEN=58" "CRSF_MAX_PARAM_DATA_LEN must be between")
+    add_crsf_limit_test(test_CRSF_limit_boundaries "-DCRSF_MAX_COMMAND_PAYLOAD=6;-DCRSF_MAX_MAVLINK_PAYLOAD=58;-DCRSF_MAX_PARAM_DATA_LEN=57" "")
     # TX minimal: RC only, no stats/freshness
     add_protocol_test(CRSF test_CRSF_tx_minimal "CRSF_CONFIG_TX;CRSF_ENABLE_STATS=0;CRSF_ENABLE_FRESHNESS_CHECK=0;CRSF_ENABLE_ADDRESS_VALIDATION=1;CRSF_USE_CRC_CALCULATION=1;CRSF_TEL_ENABLE_GPS=0;CRSF_TEL_ENABLE_GPS_TIME=0;CRSF_TEL_ENABLE_GPS_EXTENDED=0;CRSF_TEL_ENABLE_VARIO=0;CRSF_TEL_ENABLE_BATTERY_SENSOR=0;CRSF_TEL_ENABLE_BAROALT_VSPEED=0;CRSF_TEL_ENABLE_AIRSPEED=0;CRSF_TEL_ENABLE_HEARTBEAT=0;CRSF_TEL_ENABLE_RPM=0;CRSF_TEL_ENABLE_TEMPERATURE=0;CRSF_TEL_ENABLE_VOLTAGES=0;CRSF_TEL_ENABLE_VTX=0;CRSF_TEL_ENABLE_BAROMETER=0;CRSF_TEL_ENABLE_MAGNETOMETER=0;CRSF_TEL_ENABLE_ACCEL_GYRO=0;CRSF_TEL_ENABLE_LINK_STATISTICS=0;CRSF_TEL_ENABLE_LINK_STATISTICS_REPEATER=0;CRSF_ENABLE_RC_CHANNELS=1;CRSF_TEL_ENABLE_LINK_STATISTICS_RX=0;CRSF_TEL_ENABLE_LINK_STATISTICS_TX=0;CRSF_TEL_ENABLE_ATTITUDE=0;CRSF_TEL_ENABLE_MAVLINK_FC=0;CRSF_TEL_ENABLE_FLIGHT_MODE=0;CRSF_TEL_ENABLE_ESP_NOW_MESSAGES=0;CRSF_TEL_ENABLE_PARAMETER_GROUP=0;CRSF_ENABLE_COMMAND=0;CRSF_TEL_ENABLE_MAVLINK_ENVELOPE=0;CRSF_TEL_ENABLE_MAVLINK_STATUS=0")
     # TX full: all telemetry encoders + command builder
