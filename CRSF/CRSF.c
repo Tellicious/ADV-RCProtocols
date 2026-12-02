@@ -1358,6 +1358,8 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
             off += CRSF_packString(&payload[off], in->cmd.info, CRSF_MAX_PARAM_STRING_LENGTH, capacity - off);
             break;
 
+        case CRSF_PARAM_OUT_OF_RANGE: break; // no value
+
         /*case CRSF_PARAM_INT8:
         case CRSF_PARAM_UINT8:
         case CRSF_PARAM_INT16:
@@ -1374,7 +1376,7 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
 
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP
 static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntry_t* out, const uint8_t* payload, uint8_t length) {
-    if (length < 1U) {
+    if ((type != CRSF_PARAM_OUT_OF_RANGE) && (length < 1U)) {
         return CRSF_ERROR_TYPE_LENGTH;
     }
     uint8_t off = 0;
@@ -1465,6 +1467,8 @@ static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntr
             off++;
             (void)CRSF_unpackString(&payload[off], out->cmd.info, CRSF_MAX_PARAM_STRING_LENGTH, length - off);
             break;
+
+        case CRSF_PARAM_OUT_OF_RANGE: break; // end of parameter list / requested number out of range: no value
 
         /*case CRSF_PARAM_INT8:
         case CRSF_PARAM_UINT8:

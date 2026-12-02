@@ -4890,7 +4890,7 @@ static void test_param_entry_general_errors(void** state) {
         tx.ParamSettingsEntry.Parameter_number = 0x60;
         tx.ParamSettingsEntry.Parameter_chunks_remaining = 0;
         tx.ParamSettingsEntry.parent = 0x01;
-        tx.ParamSettingsEntry.type.byte = 0x7F; /* not handled */
+        tx.ParamSettingsEntry.type.byte = 0x7E; /* not a spec type (0x7F is OUT_OF_RANGE) */
         strncpy(tx.ParamSettingsEntry.name, "X", sizeof(tx.ParamSettingsEntry.name));
         assert_int_equal(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength), CRSF_ERROR_INVALID_FRAME);
     }
@@ -4914,7 +4914,7 @@ static void test_param_entry_general_errors(void** state) {
         assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
 
         /* Type byte sits at payload offset 5 (dest,origin,number,chunks,parent,TYPE) */
-        frame[CRSF_STD_HDR_SIZE + 5U] = 0x7F; // unknown
+        frame[CRSF_STD_HDR_SIZE + 5U] = 0x7E; // unknown (0x7F is OUT_OF_RANGE)
 
         /* Recompute CRC: CRC over [Type..payload] where Ltp = frame[1] - 1, CRC at index frame[1] + 1 */
         {
@@ -7000,6 +7000,36 @@ static void test_regr_cmd_popup_empty_add_data(void** state) {
 }
 #endif
 
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+static void test_regr_param_entry_out_of_range(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t frameLength = 0;
+    const uint8_t withName[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 42, 0, 0, CRSF_PARAM_OUT_OF_RANGE, 0};
+    const uint8_t noName[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 43, 0, 0, CRSF_PARAM_OUT_OF_RANGE};
+    CRSF_init(&crsf);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, withName, sizeof(withName));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_int_equal(crsf.ParamSettingsEntry.Parameter_number, 42);
+    assert_int_equal(crsf.ParamSettingsEntry.type.v, CRSF_PARAM_OUT_OF_RANGE);
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, noName, sizeof(noName));
+    assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_SUCCESS);
+    assert_string_equal(crsf.ParamSettingsEntry.name, "");
+
+    /* encoder: parent, type, empty name, no value */
+    CRSF_init(&crsf);
+    crsf.ParamSettingsEntry.dest_address = CRSF_ADDRESS_RADIO_TRANSMITTER;
+    crsf.ParamSettingsEntry.origin_address = CRSF_ADDRESS_CRSF_TRANSMITTER;
+    crsf.ParamSettingsEntry.Parameter_number = 42;
+    crsf.ParamSettingsEntry.type.v = CRSF_PARAM_OUT_OF_RANGE;
+    assert_int_equal(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength), CRSF_SUCCESS);
+    assert_int_equal(frameLength, sizeof(withName) + 4U);
+    assert_memory_equal(&frame[CRSF_STD_HDR_SIZE], withName, sizeof(withName));
+}
+#endif
+
 int main(void) {
     const struct CMUnitTest tests[] = {
         /* Initialization */
@@ -7510,6 +7540,9 @@ int main(void) {
 #endif
 #if CRSF_ENABLE_COMMAND && defined(CRSF_CONFIG_RX)
         cmocka_unit_test(test_regr_cmd_popup_empty_add_data),
+#endif
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+        cmocka_unit_test(test_regr_param_entry_out_of_range),
 #endif
         /* @@REGR_LIST@@ */
     };
