@@ -53,6 +53,11 @@
         CRSF_updateTimestamp(crsf, CRSF_TRK_FRAMETYPE_##TYPE);                                                                                                                     \
     }
 
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+#define CRSF_PARAM_VALUE_RESERVE 8U /* 0x2B bytes kept free after the entry name for the value part */
+_Static_assert(CRSF_PARAM_VALUE_RESERVE >= (1U + 4U + 1U), "CRSF_PARAM_VALUE_RESERVE must fit the TEXT_SELECTION fixed fields");
+#endif
+
 /* Helper functions ----------------------------------------------------------*/
 
 static inline float basicMathAbsF(float value) { return (value >= 0.0f) ? value : (-value); }
@@ -454,7 +459,7 @@ CRSF_Status_t CRSF_buildFrame(CRSF_t* crsf, uint8_t bus_addr, CRSF_FrameType_t t
             off++;
             payload[off] = crsf->ParamSettingsEntry.type.byte;
             off++;
-            off += CRSF_packString(&payload[off], crsf->ParamSettingsEntry.name, CRSF_MAX_PARAM_STRING_LENGTH, CRSF_MAX_PAYLOAD_LEN - off - 8U);
+            off += CRSF_packString(&payload[off], crsf->ParamSettingsEntry.name, CRSF_MAX_PARAM_STRING_LENGTH, CRSF_MAX_PAYLOAD_LEN - off - CRSF_PARAM_VALUE_RESERVE);
             CRSF_Status_t retStatus = CRSF_encodeParamEntry(crsf->ParamSettingsEntry.type.v, &(crsf->ParamSettingsEntry.payload), &payload[off], CRSF_MAX_PAYLOAD_LEN - off, &off);
             if (retStatus != CRSF_SUCCESS) {
                 return retStatus;
@@ -1097,9 +1102,6 @@ static const uint16_t CRSF_VSPEED_LUT[128] = {0,    3,    5,    8,    11,   14, 
  * Returns the index (0–127) whose LUT entry is closest to abs_vs.
  */
 static uint8_t CRSF_findPackedVSpeed(uint16_t abs_vs) {
-    if (abs_vs == 0U) {
-        return 0U;
-    }
     if (abs_vs >= CRSF_VSPEED_LUT[127]) {
         return 127U;
     }
@@ -1298,9 +1300,6 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
         }
 
         case CRSF_PARAM_TEXT_SELECTION: {
-            if (capacity < (1U + (4U * sizeof(uint8_t)) + 1U)) {
-                return CRSF_ERROR_TYPE_LENGTH; // options terminator, value, min, max, default, unit terminator
-            }
             off += CRSF_packString(&payload[off], in->sel.options, CRSF_MAX_PARAM_STRING_LENGTH, capacity - ((4U * sizeof(uint8_t)) + 1U));
             payload[off] = in->sel.value;
             off++;
@@ -1316,9 +1315,6 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
 
         case CRSF_PARAM_STRING: {
             /* The spec always carries String_max_length after the value (has_max_len is decode-only) */
-            if (capacity < 2U) {
-                return CRSF_ERROR_TYPE_LENGTH; // value terminator + max length
-            }
             off += CRSF_packString(&payload[off], in->str.value, CRSF_MAX_PARAM_STRING_LENGTH, capacity - 1U);
             payload[off] = in->str.max_len;
             off++;
@@ -1336,17 +1332,9 @@ static CRSF_Status_t CRSF_encodeParamEntry(CRSF_ParamType_t type, const CRSF_Par
             break;
         }
 
-        case CRSF_PARAM_INFO:
-            if (capacity < 1U) {
-                return CRSF_ERROR_TYPE_LENGTH;
-            }
-            off += CRSF_packString(&payload[off], in->info.text, CRSF_MAX_PARAM_STRING_LENGTH, capacity);
-            break;
+        case CRSF_PARAM_INFO: off += CRSF_packString(&payload[off], in->info.text, CRSF_MAX_PARAM_STRING_LENGTH, capacity); break;
 
         case CRSF_PARAM_COMMAND:
-            if (capacity < 3U) {
-                return CRSF_ERROR_TYPE_LENGTH; // status + timeout + info terminator
-            }
             payload[off] = (uint8_t)in->cmd.status;
             off++;
             payload[off] = in->cmd.timeout;
@@ -1430,19 +1418,16 @@ static CRSF_Status_t CRSF_decodeParamEntry(CRSF_ParamType_t type, CRSF_ParamEntr
 
         case CRSF_PARAM_FOLDER: {
             out->folder.childrenCnt = 0;
-            if (off < length) {
-                uint8_t rem = length - off;
-                for (uint8_t ii = 0; ii < rem; ii++) {
-                    if (payload[off] == 0xFFU) {
-                        break;
-                    }
-                    if (ii >= sizeof(out->folder.children)) {
-                        return CRSF_ERROR_TYPE_LENGTH; // more children than the folder struct can hold
-                    }
-                    out->folder.children[ii] = payload[off];
-                    off++;
-                    out->folder.childrenCnt++;
+            for (uint8_t ii = 0; ii < length; ii++) {
+                if (payload[off] == 0xFFU) {
+                    break;
                 }
+                if (ii >= sizeof(out->folder.children)) {
+                    return CRSF_ERROR_TYPE_LENGTH; // more children than the folder struct can hold
+                }
+                out->folder.children[ii] = payload[off];
+                off++;
+                out->folder.childrenCnt++;
             }
             break;
         }
@@ -1610,7 +1595,7 @@ static CRSF_Status_t CRSF_encodeCommandPayload(CRSF_CommandID_t commandID, const
             off++;
             switch (in->crossfire.subCommand) {
                 case CRSF_CMD_CF_SET_BIND_ID:
-                    if ((in->crossfire.setBindId.len > sizeof(in->crossfire.setBindId.bytes)) || (((uint16_t)off + in->crossfire.setBindId.len) > CRSF_MAX_COMMAND_PAYLOAD)) {
+                    if (in->crossfire.setBindId.len > sizeof(in->crossfire.setBindId.bytes)) {
                         return CRSF_ERROR_TYPE_LENGTH;
                     }
                     (void)memcpy(&payload[off], in->crossfire.setBindId.bytes, in->crossfire.setBindId.len);
