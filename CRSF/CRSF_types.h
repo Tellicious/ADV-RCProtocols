@@ -421,7 +421,7 @@ typedef enum {
 typedef struct {
     int32_t latitude;     // degree / 10`000`000
     int32_t longitude;    // degree / 10`000`000
-    uint16_t groundspeed; // km/h / 100
+    uint16_t groundspeed; // km/h * 10
     uint16_t heading;     // degree / 100
     uint16_t altitude;    // meter - 1000m offset
     uint8_t satellites;   // # of sats in view
@@ -875,7 +875,7 @@ typedef struct {
     uint8_t dest_address;
     uint8_t origin_address;
     uint8_t Parameter_number;           // Starting from 0
-    uint8_t Parameter_chunks_remaining; // Chunks remaining count        uint8_t hidden;                          // from high bit of type byte
+    uint8_t Parameter_chunks_remaining; // Chunks remaining count
     uint8_t parent;                     // parent field index; 0xFF for root
 
     union {
@@ -1123,8 +1123,8 @@ typedef struct {
  * CRSF_FRAMETYPE_MAVLINK_ENVELOPE payload
  */
 typedef struct {
-    uint8_t total_chunks  : 4;              // total count of chunks
-    uint8_t current_chunk : 4;              // current chunk number
+    uint8_t total_chunks  : 4;              // zero-based index of the last chunk (0 = single chunk)
+    uint8_t current_chunk : 4;              // zero-based index of this chunk
     uint8_t data_size;                      // size of data (max 58)
     uint8_t data[CRSF_MAX_MAVLINK_PAYLOAD]; // data array (58 bytes max)
 } CRSF_MAVLinkEnv_t;
