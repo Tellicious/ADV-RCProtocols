@@ -147,6 +147,16 @@ static void test_processPacket_null_pointer(void** state) {
     assert_int_equal(status, PWM_ERROR_NULL_POINTER);
 }
 
+static void test_processPacket_invalid_channel(void** state) {
+    (void)state;
+    PWM_t pwm;
+    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, TEST_TIMER_RELOAD_MAX);
+    assert_int_equal(PWM_processPacket(&pwm, PWM_MAX_CHANNELS, 1, 1000), PWM_ERROR);
+    assert_int_equal(PWM_processPacket(&pwm, 255, 0, 1000), PWM_ERROR);
+    assert_int_equal(pwm._risePending, 0);
+    assert_int_equal(pwm._updatedChannels, 0);
+}
+
 static void test_processPacket_single_channel_rising_edges(void** state) {
     (void)state;
     PWM_t pwm;
@@ -178,6 +188,17 @@ static void test_processPacket_single_channel_falling_edges(void** state) {
         assert_int_equal(pwm._widthAccumulator[channel], 0);
         assert_int_equal(pwm._pulseCounter[channel], 0);
     }
+
+    // A falling edge before the first rising edge does not shift the pairing of the following edges
+    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, TEST_TIMER_RELOAD_MAX);
+    PWM_processPacket(&pwm, channel, 0, 100);
+    uint16_t rise = 1000;
+    for (uint8_t ii = 0; ii < (2U * PWM_SAMPLES_NUM); ii++) {
+        PWM_processPacket(&pwm, channel, 1, rise);
+        PWM_processPacket(&pwm, channel, 0, (uint16_t)(rise + 1500U));
+        rise = (uint16_t)(rise + 20000U);
+    }
+    assert_int_equal(pwm.channels[channel], 1500);
 }
 
 static void test_processPacket_complete_single_channel_no_overflow(void** state) {
@@ -230,6 +251,22 @@ static void test_processPacket_complete_single_channel_with_overflow(void** stat
 
     // Expected: 100us
     assert_int_equal(pwm.channels[channel], 100);
+
+    // Every sample wraps
+    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, 19999U);
+    for (uint8_t ii = 0; ii < PWM_SAMPLES_NUM; ii++) {
+        PWM_processPacket(&pwm, channel, 1, 19500);
+        PWM_processPacket(&pwm, channel, 0, 500);
+    }
+    assert_int_equal(pwm.channels[channel], 1000);
+
+    // Timer period different from 0x10000, no wrap
+    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, 49999U);
+    for (uint8_t ii = 0; ii < PWM_SAMPLES_NUM; ii++) {
+        PWM_processPacket(&pwm, channel, 1, 32000);
+        PWM_processPacket(&pwm, channel, 0, 33500);
+    }
+    assert_int_equal(pwm.channels[channel], 1500);
 }
 
 static void test_processPacket_multiple_channels_complete_frame(void** state) {
@@ -634,56 +671,6 @@ static void test_timer_overflow_multiple_channels(void** state) {
 }
 
 /* ============================================================================
- * REGRESSION TESTS (v1.4.0)
- * ============================================================================ */
-
-static void test_regr_every_sample_wraps(void** state) {
-    (void)state;
-    PWM_t pwm;
-    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, 19999U);
-    for (uint8_t ii = 0; ii < PWM_SAMPLES_NUM; ii++) {
-        PWM_processPacket(&pwm, 0, 1, 19500);
-        PWM_processPacket(&pwm, 0, 0, 500);
-    }
-    assert_int_equal(pwm.channels[0], 1000);
-}
-
-static void test_regr_accumulator_overflow(void** state) {
-    (void)state;
-    PWM_t pwm;
-    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, 49999U);
-    for (uint8_t ii = 0; ii < PWM_SAMPLES_NUM; ii++) {
-        PWM_processPacket(&pwm, 0, 1, 32000);
-        PWM_processPacket(&pwm, 0, 0, 33500);
-    }
-    assert_int_equal(pwm.channels[0], 1500);
-}
-
-static void test_regr_first_edge_falling(void** state) {
-    (void)state;
-    PWM_t pwm;
-    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, TEST_TIMER_RELOAD_MAX);
-    PWM_processPacket(&pwm, 0, 0, 100);
-    uint16_t rise = 1000;
-    for (uint8_t ii = 0; ii < (2U * PWM_SAMPLES_NUM); ii++) {
-        PWM_processPacket(&pwm, 0, 1, rise);
-        PWM_processPacket(&pwm, 0, 0, (uint16_t)(rise + 1500U));
-        rise = (uint16_t)(rise + 20000U);
-    }
-    assert_int_equal(pwm.channels[0], 1500);
-}
-
-static void test_regr_invalid_channel(void** state) {
-    (void)state;
-    PWM_t pwm;
-    PWM_init(&pwm, TEST_TIMER_FREQ_1MHZ, TEST_TIMER_RELOAD_MAX);
-    assert_int_equal(PWM_processPacket(&pwm, PWM_MAX_CHANNELS, 1, 1000), PWM_ERROR);
-    assert_int_equal(PWM_processPacket(&pwm, 255, 0, 1000), PWM_ERROR);
-    assert_int_equal(pwm._risePending, 0);
-    assert_int_equal(pwm._updatedChannels, 0);
-}
-
-/* ============================================================================
  * MAIN TEST RUNNER
  * ============================================================================ */
 
@@ -700,6 +687,7 @@ int main(void) {
 
         /* PACKET PROCESSING */
         cmocka_unit_test(test_processPacket_null_pointer),
+        cmocka_unit_test(test_processPacket_invalid_channel),
         cmocka_unit_test(test_processPacket_single_channel_rising_edges),
         cmocka_unit_test(test_processPacket_single_channel_falling_edges),
         cmocka_unit_test(test_processPacket_complete_single_channel_no_overflow),
@@ -729,11 +717,6 @@ int main(void) {
         cmocka_unit_test(test_variable_pulse_widths),
         cmocka_unit_test(test_rapid_frame_processing),
         cmocka_unit_test(test_timer_overflow_multiple_channels),
-        /* Regression tests (v1.4.0) */
-        cmocka_unit_test(test_regr_every_sample_wraps),
-        cmocka_unit_test(test_regr_accumulator_overflow),
-        cmocka_unit_test(test_regr_first_edge_falling),
-        cmocka_unit_test(test_regr_invalid_channel),
     };
 
     printf("CTEST_FULL_OUTPUT\n");
