@@ -537,6 +537,15 @@ static void test_telemetry_from_isr_type_request(void** state) {
     uint16_t expected_csum = test_calc_checksum(tx_frame, 4);
     uint16_t reply_csum = (uint16_t)(tx_frame[4] | ((uint16_t)tx_frame[5] << 8));
     assert_int_equal(reply_csum, expected_csum);
+
+    // 6-byte frames on the sensor bus are handled like polls
+    uint8_t rx_frame6[6] = {0x06, IBUS_TEL_CMD_TYPE | 1, IBUS_MEAS_TYPE_GPS_LAT, 4, 0, 0};
+    uint16_t csum6 = test_calc_checksum(rx_frame6, 4);
+    rx_frame6[4] = (uint8_t)(csum6 & 0xFFU);
+    rx_frame6[5] = (uint8_t)(csum6 >> 8);
+    result = iBus_handleTelemetryFromISR(&ibus, rx_frame6, tx_frame, &tx_len);
+    assert_int_equal(result, IBUS_TEL_REPLY_READY);
+    assert_int_equal(tx_frame[2], IBUS_MEAS_TYPE_GPS_LAT);
 }
 
 static void test_telemetry_from_isr_measurement_request_2byte(void** state) {
@@ -646,6 +655,11 @@ static void test_telemetry_from_isr_invalid_checksum(void** state) {
     assert_int_equal(stats.frames_bad_crc, 1);
     assert_int_equal(stats.frames_total, 1);
 #endif
+
+    // 6-byte frame with a bad checksum
+    uint8_t rx_frame6[6] = {0x06, IBUS_TEL_CMD_TYPE | 1, 0x00, 0x00, 0x00, 0x00};
+    result = iBus_handleTelemetryFromISR(&ibus, rx_frame6, tx_frame, &tx_len);
+    assert_int_equal(result, IBUS_ERROR_CHECKSUM_FAIL);
 }
 
 static void test_telemetry_from_isr_null_arguments(void** state) {

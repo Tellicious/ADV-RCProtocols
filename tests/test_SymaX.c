@@ -45,8 +45,7 @@
 #include "SymaX.h"
 
 /* Test Constants and Helpers */
-#define SYMAX_PREBIND_PACKET_EXPECTED                                                                                                                                              \
-    { 0xF9, 0x96, 0x82, 0x1B, 0x20, 0x08, 0x08, 0xF2, 0x7D, 0xEF }
+#define SYMAX_PREBIND_PACKET_EXPECTED {0xF9, 0x96, 0x82, 0x1B, 0x20, 0x08, 0x08, 0xF2, 0x7D, 0xEF}
 
 #if SYMAX_ENABLE_FRESHNESS_CHECK
 static uint32_t mock_timestamp = 12345;
@@ -976,6 +975,20 @@ static void test_processPacket_wait_first_packet_phase(void** state) {
     st.link.phase = SYMAX_WAIT_FIRST_PACKET; // Reset
     assert_int_equal(SymaX_processPacket(&st, bind_packet), SYMAX_WAIT);
     assert_int_equal(st.link.phase, SYMAX_WAIT_FIRST_PACKET); // Should stay
+
+    // Only byte 6 or only byte 7 different from 0xAA is already a data packet
+    for (uint8_t idx = 6U; idx <= 7U; idx++) {
+        uint8_t packet[SYMAX_PACKET_SIZE];
+        create_data_packet(packet, 10, 20, 30, 40);
+        packet[5] = 0xAA;
+        packet[6] = 0xAA;
+        packet[7] = 0xAA;
+        packet[idx] = 0x00;
+        packet[9] = test_calc_checksum(packet);
+        st.link.phase = SYMAX_WAIT_FIRST_PACKET;
+        assert_int_equal(SymaX_processPacket(&st, packet), SYMAX_WAIT);
+        assert_int_equal(st.link.phase, SYMAX_DATA);
+    }
 }
 
 static void test_processPacket_data_phase_basic(void** state) {
