@@ -3551,15 +3551,19 @@ static void test_roundtrip_command_oversized(void** state) {
     /* Test Build with oversized payload */
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_FRAMETYPE_COMMAND, 0, frame, &frameLength) == CRSF_SUCCESS);
     assert_int_equal(frameLength, CRSF_MAX_COMMAND_PAYLOAD + 8U);
+#if CRSF_MAX_COMMAND_PAYLOAD == 56U
     assert_string_equal((char*)&frame[frameLength - 4U], "2");
+#endif
 
     strncpy(tx.Command.payload.screen.popupMessageStart.Header, "Longer Test Header", sizeof(tx.Command.payload.screen.popupMessageStart.Header));
     strncpy(tx.Command.payload.screen.popupMessageStart.Info_message, "Information message", sizeof(tx.Command.payload.screen.popupMessageStart.Info_message));
     strncpy(tx.Command.payload.screen.popupMessageStart.add_data.selectionText, "SelectionTxt", sizeof(tx.Command.payload.screen.popupMessageStart.add_data.selectionText));
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_FRAMETYPE_COMMAND, 0, frame, &frameLength) == CRSF_SUCCESS);
     assert_int_equal(frameLength, CRSF_MAX_COMMAND_PAYLOAD + 8U);
+#if CRSF_MAX_COMMAND_PAYLOAD == 56U
     assert_string_equal((char*)&frame[frameLength - 16U], "Selecti");
     assert_string_equal((char*)&frame[frameLength - 4U], "J");
+#endif
 
 #if CRSF_ENABLE_STATS
     assert_int_equal(rx.Stats.commands_rx, 0);
@@ -4054,6 +4058,13 @@ static void test_param_float_errors(void** state) {
     set_declared_payload_length(frame, (uint8_t)(off_after_name + 20U), &frameLength);
 
     assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+
+#if CRSF_MAX_PARAM_STRING_LENGTH > 32
+    /* name too long to leave room for the FLOAT fields in one frame */
+    memset(tx.ParamSettingsEntry.name, 'N', CRSF_MAX_PARAM_STRING_LENGTH - 1U);
+    tx.ParamSettingsEntry.name[CRSF_MAX_PARAM_STRING_LENGTH - 1U] = '\0';
+    assert_int_equal(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength), CRSF_ERROR_TYPE_LENGTH);
+#endif
 }
 
 /* ========================================================================== */
@@ -6144,6 +6155,18 @@ static void test_process_cmd_cf_invalid_len(void** state) {
         CRSF_init(&crsf);
         assert_true(CRSF_processFrame(&crsf, goldenFrame, &frameType) == CRSF_ERROR_TYPE_LENGTH);
     }
+#if CRSF_MAX_COMMAND_PAYLOAD < 56
+    /* bind ID longer than setBindId.bytes */
+    {
+        CRSF_t crsf;
+        uint8_t goldenFrame[64], goldenLength = 0, p[41] = {CRSF_CMD_CF_SET_BIND_ID};
+        CRSF_FrameType_t frameType = 0;
+        test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_CROSSFIRE, p, sizeof(p), goldenFrame,
+                                    &goldenLength);
+        CRSF_init(&crsf);
+        assert_true(CRSF_processFrame(&crsf, goldenFrame, &frameType) == CRSF_ERROR_TYPE_LENGTH);
+    }
+#endif
 }
 #endif
 
