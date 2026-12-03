@@ -239,6 +239,7 @@ void test_build_dummy_RC_frame(uint8_t* frame, uint8_t* frameLength) {
     frame[25] = test_calc_checksum(frame + 2U, 23U, 0xD5U);
 }
 
+#if CRSF_ENABLE_COMMAND
 /* GoldenFrame builder for Direct Command(0x32)
  * Frame: [addr][len][0x32][dest][origin][cmd_id][payload...][inner_crc(0xBA)][outer_crc(0xD5)]
  */
@@ -268,6 +269,7 @@ static void test_build_golden_CMD_frame(uint8_t bus_addr, uint8_t dest, uint8_t 
     out[CRSF_STD_HDR_SIZE + off] = test_calc_checksum(out + 2U, len_plus_type, 0xD5U);
     *out_len = (uint8_t)(CRSF_STD_HDR_SIZE + off + CRSF_CRC_SIZE);
 }
+#endif
 
 static inline uint8_t* put_be32(uint8_t* p, int32_t v) {
     p[0] = (uint8_t)((uint32_t)v >> 24);
@@ -287,6 +289,7 @@ static inline uint8_t test_make_frame(uint8_t* out, uint8_t type, const uint8_t*
     return (uint8_t)(n + 4U);
 }
 
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP || CRSF_ENABLE_COMMAND
 static uint8_t* put_cstr(uint8_t* p, const char* s) {
     while (*s) {
         *p++ = (uint8_t)*s++;
@@ -294,6 +297,7 @@ static uint8_t* put_cstr(uint8_t* p, const char* s) {
     *p++ = 0;
     return p;
 }
+#endif
 
 /* ============================================================================
  * INITIALIZATION AND CONFIGURATION TESTS

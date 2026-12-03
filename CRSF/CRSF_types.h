@@ -87,21 +87,17 @@ extern "C" {
 #define CRSF_MAX_PARAM_STRING_LENGTH 20U /* Max parameter string length */
 #endif
 
-#ifndef CRSF_MAX_PARAM_SETTINGS_PAYLOAD
-#define CRSF_MAX_PARAM_SETTINGS_PAYLOAD 56U /* Max parameter settings payload */
-#endif
-
 #ifndef CRSF_MIN_STRING_LENGTH
 #define CRSF_MIN_STRING_LENGTH 2U /* Min string length */
 #endif
 
 /* Characteristics -----------------------------------------------------------*/
 
-#define CRSF_MIN_FRAME_LEN                      4U  // Including addr byte and Frame Length
-#define CRSF_MAX_FRAME_LEN                      64U // Including addr byte and Frame Length
-#define CRSF_STD_HDR_SIZE                       3U  /* addr,len,type */
-#define CRSF_CRC_SIZE                           1U
-#define CRSF_MAX_PAYLOAD_LEN                    (CRSF_MAX_FRAME_LEN - CRSF_CRC_SIZE - CRSF_STD_HDR_SIZE)
+#define CRSF_MIN_FRAME_LEN   4U  // Including addr byte and Frame Length
+#define CRSF_MAX_FRAME_LEN   64U // Including addr byte and Frame Length
+#define CRSF_STD_HDR_SIZE    3U  /* addr,len,type */
+#define CRSF_CRC_SIZE        1U
+#define CRSF_MAX_PAYLOAD_LEN (CRSF_MAX_FRAME_LEN - CRSF_CRC_SIZE - CRSF_STD_HDR_SIZE)
 
 /* Limits of the configurable sizes: outside them the encoder would write past the 64-byte frame */
 #if (CRSF_MAX_COMMAND_PAYLOAD < 6) || (CRSF_MAX_COMMAND_PAYLOAD > (CRSF_MAX_PAYLOAD_LEN - 4U))
@@ -553,8 +549,8 @@ typedef struct {
  */
 typedef struct {
     uint8_t origin_address;
-    uint8_t power_dBm;           // VTX power in dBm
-    uint16_t frequency_MHz;      // VTX frequency in MHz
+    uint8_t power_dBm;      // VTX power in dBm
+    uint16_t frequency_MHz; // VTX frequency in MHz
 #if CRSF_BITFIELDS_MSB_FIRST
     uint8_t                 : 1;
     uint8_t pitmode_switch  : 4; // 0=Ch5, 1=Ch5 Inv, … , 15=Ch12 Inv

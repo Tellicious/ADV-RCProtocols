@@ -93,7 +93,6 @@ typedef struct {
 
     uint8_t _pulseCounter[PWM_MAX_CHANNELS]; /** Complete pulses accumulated per channel */
     uint16_t _timerAutoReload;
-    uint16_t _lastTimerCounter;
     uint16_t _updatedChannels;                    /** Bitmask of channels updated in the current packet */
     uint16_t _risePending;                        /** Bitmask of channels waiting for a falling edge */
     uint16_t _riseTimer[PWM_MAX_CHANNELS];        /** Timer value at the last rising edge */

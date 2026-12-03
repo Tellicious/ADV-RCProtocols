@@ -61,6 +61,10 @@ extern "C" {
 #define IBUS_TEL_MAX_SENSORS 16U
 #endif
 
+#if (IBUS_TEL_MAX_SENSORS < 1) || (IBUS_TEL_MAX_SENSORS > 16)
+#error "IBUS_TEL_MAX_SENSORS must be between 1 and 16"
+#endif
+
 #ifndef IBUS_MAX_CHANNELS
 #define IBUS_MAX_CHANNELS 14U
 #endif

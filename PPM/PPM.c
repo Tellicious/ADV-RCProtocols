@@ -77,7 +77,7 @@ PPM_Status_t PPM_processPacket(PPM_t* PPM, uint16_t timerCounter) {
     if (!PPM) {
         return PPM_ERROR_NULL_POINTER;
     }
-    volatile int32_t pulseLength = timerCounter - PPM->_lastTimerCounter;
+    int32_t pulseLength = (int32_t)timerCounter - (int32_t)PPM->_lastTimerCounter;
 
     if (timerCounter < PPM->_lastTimerCounter) {
         uint32_t ppmInc = (uint32_t)PPM->_timerAutoReload + 1U;
