@@ -1982,6 +1982,7 @@ static void test_roundtrip_vtx(void** state) {
     /* Test Build */
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_VTX, 0, frame, &frameLength) == CRSF_SUCCESS);
     assert_int_equal(frameLength, sizeof(CRSF_VTX_t) + 3U + 1U);
+    assert_int_equal(frame[CRSF_STD_HDR_SIZE + 4U], (1U | (2U << 1) | (8U << 3))); // pit mode bits on the wire
 
     /* Test Process */
     assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);

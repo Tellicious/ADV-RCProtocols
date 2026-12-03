@@ -403,6 +403,20 @@ typedef enum {
 #endif
 #endif
 
+/* Bitfield allocation order -------------------------------------------------- */
+#ifndef CRSF_BITFIELDS_MSB_FIRST
+#if (defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)) || (defined(__ARMCC_VERSION) && defined(__BIG_ENDIAN))                  \
+    || (defined(__ICCARM__) && defined(__LITTLE_ENDIAN__) && (__LITTLE_ENDIAN__ == 0))
+#define CRSF_BITFIELDS_MSB_FIRST 1 /* big-endian: single-byte wire bitfields are declared in reverse order */
+#else
+#define CRSF_BITFIELDS_MSB_FIRST 0
+#endif
+#endif
+
+#if CRSF_USE_PACKED_RC_BITFIELDS && CRSF_BITFIELDS_MSB_FIRST
+#error "CRSF_USE_PACKED_RC_BITFIELDS requires a little-endian target"
+#endif
+
 #pragma pack(push, 1)
 
 /**
@@ -541,9 +555,16 @@ typedef struct {
     uint8_t origin_address;
     uint8_t power_dBm;           // VTX power in dBm
     uint16_t frequency_MHz;      // VTX frequency in MHz
+#if CRSF_BITFIELDS_MSB_FIRST
+    uint8_t                 : 1;
+    uint8_t pitmode_switch  : 4; // 0=Ch5, 1=Ch5 Inv, … , 15=Ch12 Inv
+    uint8_t pitmode_control : 2; // 0=Off, 1=On, 2=Switch, 3=Failsafe
+    uint8_t pit_mode        : 1; // 0=Off, 1=On
+#else
     uint8_t pit_mode        : 1; // 0=Off, 1=On
     uint8_t pitmode_control : 2; // 0=Off, 1=On, 2=Switch, 3=Failsafe
     uint8_t pitmode_switch  : 4; // 0=Ch5, 1=Ch5 Inv, … , 15=Ch12 Inv
+#endif
 } CRSF_VTX_t;
 
 _Static_assert(sizeof(CRSF_VTX_t) == CRSF_WIRE_SIZE_VTX, "CRSF_VTX_t wire size mismatch");
@@ -863,8 +884,13 @@ typedef struct {
 
     union {
         struct {
+#if CRSF_BITFIELDS_MSB_FIRST
+            uint8_t hidden : 1;
+            uint8_t v      : 7;
+#else
             uint8_t v      : 7;
             uint8_t hidden : 1;
+#endif
         };
 
         uint8_t byte;
@@ -924,12 +950,21 @@ typedef union {
 
         union {
             struct {
+#if CRSF_BITFIELDS_MSB_FIRST
+                uint8_t enter    : 1;
+                uint8_t up       : 1;
+                uint8_t down     : 1;
+                uint8_t left     : 1;
+                uint8_t right    : 1;
+                uint8_t _padding : 3;
+#else
                 uint8_t _padding : 3;
                 uint8_t right    : 1;
                 uint8_t left     : 1;
                 uint8_t down     : 1;
                 uint8_t up       : 1;
                 uint8_t enter    : 1;
+#endif
             };
 
             uint8_t buttons;
@@ -945,9 +980,16 @@ typedef union {
 
             union {
                 struct {
+#if CRSF_BITFIELDS_MSB_FIRST
+                    uint8_t                 : 1;
+                    uint8_t pitmode_switch  : 4; //(0=Ch5, 1=Ch5 Inv, … , 15=Ch12 Inv)
+                    uint8_t pitmode_control : 2; //(0=Off, 1=On, 2=Arm, 3=Failsafe)
+                    uint8_t PitMode         : 1; //(0 = OFF, 1 = ON)
+#else
                     uint8_t PitMode         : 1; //(0 = OFF, 1 = ON)
                     uint8_t pitmode_control : 2; //(0=Off, 1=On, 2=Arm, 3=Failsafe)
                     uint8_t pitmode_switch  : 4; //(0=Ch5, 1=Ch5 Inv, … , 15=Ch12 Inv)
+#endif
                 };
 
                 uint8_t pitModeCfg;
