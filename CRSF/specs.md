@@ -25,12 +25,12 @@
   - [0x06 GPS Extended](#0x06-gps-extended)
   - [0x07 Variometer Sensor](#0x07-variometer-sensor)
   - [0x08 Battery Sensor](#0x08-battery-sensor)
-  - [0x09 Barometric Altitude & Vertical Speed](#0x09-barometric-altitude--vertical-speed)
+  - [0x09 Barometric Altitude \& Vertical Speed](#0x09-barometric-altitude--vertical-speed)
   - [0x0A Airspeed](#0x0a-airspeed)
   - [0x0B Heartbeat](#0x0b-heartbeat)
   - [0x0C RPM](#0x0c-rpm)
   - [0x0D TEMP](#0x0d-temp)
-  - [0x0E Voltages](#0x0e-voltages-or-voltage-group)
+  - [0x0E Voltages (or "Voltage Group")](#0x0e-voltages-or-voltage-group)
   - [0x0F Discontinued](#0x0f-discontinued)
   - [0x10 VTX Telemetry](#0x10-vtx-telemetry)
   - [0x11 Barometer](#0x11-barometer)
@@ -47,24 +47,25 @@
   - [0x1E Attitude](#0x1e-attitude)
   - [0x1F MAVLink FC](#0x1f-mavlink-fc)
   - [0x21 Flight Mode](#0x21-flight-mode)
-  - [0x22 ESP_NOW Messages](#0x22-esp_now-messages)
+  - [0x22 ESP\_NOW Messages](#0x22-esp_now-messages)
+  - [0x23 GPS Home](#0x23-gps-home)
   - [0x27 Reserved](#0x27-reserved)
 - [Extended Frame Types](#extended-frame-types)
   - [0x28 Parameter Ping Devices](#0x28-parameter-ping-devices)
   - [0x29 Parameter Device Information](#0x29-parameter-device-information)
   - [Chunks](#chunks)
   - [0x2B Parameter Settings (Entry)](#0x2b-parameter-settings-entry)
-    - [Parameter Type Definitions & Hidden Bit](#parameter-type-definitions--hidden-bit)
-    - [OUT_OF_RANGE](#out_of_range)
+    - [Parameter Type Definitions \& Hidden Bit](#parameter-type-definitions--hidden-bit)
+    - [OUT\_OF\_RANGE](#out_of_range)
     - [UINT8, INT8, UINT16, INT16, UINT32, INT32](#uint8-int8-uint16-int16-uint32-int32)
     - [FLOAT](#float)
-    - [TEXT_SELECTION](#text_selection)
+    - [TEXT\_SELECTION](#text_selection)
     - [STRING](#string)
     - [FOLDER](#folder)
     - [INFO](#info)
     - [COMMAND](#command)
   - [0x2C Parameter Settings (Read)](#0x2c-parameter-settings-read)
-  - [0x2D Parameter Value (Write)](#0x2d-parameter-value-write)
+  - [0x2D Parameter value (write)](#0x2d-parameter-value-write)
   - [0x32 Direct Commands](#0x32-direct-commands)
     - [0x32.0xFF Command ACK](#0x320xff-command-ack)
     - [0x32.0x01 FC Commands](#0x320x01-fc-commands)
@@ -74,6 +75,8 @@
     - [0x32.0x09 LED](#0x320x09-led)
     - [0x32.0x0A General](#0x320x0a-general)
     - [0x32.0x10 Crossfire](#0x320x10-crossfire)
+      - [0x32.0x10.0x0C Factory Reset](#0x320x100x0c-factory-reset)
+      - [0x32.0x10.0x0D Reset to Factory Firmware](#0x320x100x0d-reset-to-factory-firmware)
     - [0x32.0x12 Reserved](#0x320x12-reserved)
     - [0x32.0x13 RC Over WiFi (Game Mode)](#0x320x13-rc-over-wifi-game-mode)
     - [0x32.0x20 Flow Control Frame](#0x320x20-flow-control-frame)
@@ -261,7 +264,7 @@ Frames with type lower than 0x27 are broadcast frames and have simple (short) he
 ```cpp
     int32_t latitude;       // degree / 10`000`000
     int32_t longitude;      // degree / 10`000`000
-    uint16_t groundspeed;   // km/h / 100
+    uint16_t groundspeed;   // km/h / 10
     uint16_t heading;       // degree / 100
     uint16_t altitude;      // meter - 1000m offset
     uint8_t satellites;     // # of sats in view
@@ -307,10 +310,11 @@ This frame is needed for synchronization with the ublox time pulse. The maximum 
 ## 0x08 Battery Sensor
 
 ```cpp
-    int16_t voltage;        // Voltage (LSB = 10 µV)
-    int16_t current;        // Current (LSB = 10 µA)
+    int16_t voltage;        // Voltage (LSB = 100 mV, i.e. 0.1 V)
+    int16_t current;        // Current (LSB = 100 mA, i.e. 0.1 A)
     uint24_t capacity_used; // Capacity used (mAh)
     uint8_t remaining;      // Battery remaining (percent)
+    uint8_t id;             // optional: id of the sensor [0,255], if this byte is missing, an id == 0 should be assumed
 ```
 
 ## 0x09 Barometric Altitude & Vertical Speed
@@ -578,24 +582,46 @@ same as 0x16, but same conversion style as 0x17
 
 ## 0x1C Link Statistics RX
 
+Report's the transmitter's (ground side) downlink reception statistics (e.g., RSSI, which antenna)
+
 ```cpp
-    uint8_t rssi_db;        // RSSI (dBm * -1)
-    uint8_t rssi_percent;   // RSSI in percent
+    uint8_t rssi_db;        // Antenna 1 RSSI (dBm * -1)
+    uint8_t rssi_percent;   // Link RSSI in percent
     uint8_t link_quality;   // Package success rate / Link quality (%)
     int8_t  snr;            // SNR (dB)
-    uint8_t rf_power_db;    // rf power in dBm
+    uint8_t rf_power_db;    // Ground transmitter RF power in dBm
+    uint8_t rssi_ant2_db;   // Antenna 2 RSSI (dBm * -1), 0 if absent or disabled
+    uint8_t active_antenna; // Best receive antenna: 0 = antenna 1, 1 = antenna 2
 ```
+
+> [!NOTE]
+> The last two fields `rssi_ant2_db`/`active_antenna` extend the original 5-byte
+> payload to 7 bytes. Therefore, readers must also support a this frame with
+> a 5-byte payload (where `rssi_ant2_db`/`active_antenna` are unavailable).
+
+> [!NOTE]
+> In older implementations of this frame, `rssi_db` may report combined
+> receive-link RSSI.
 
 ## 0x1D Link Statistics TX
 
+Reports the receiver's (air side) uplink reception statistics (e.g., RSSI, which antenna)
+
 ```cpp
-    uint8_t rssi_db;        // RSSI (dBm * -1)
-    uint8_t rssi_percent;   // RSSI in percent
+    uint8_t rssi_db;        // Antenna 1 RSSI (dBm * -1)
+    uint8_t rssi_percent;   // Link RSSI in percent
     uint8_t link_quality;   // Package success rate / Link quality (%)
     int8_t  snr;            // SNR (dB)
-    uint8_t rf_power_db;    // rf power in dBm
+    uint8_t rf_power_db;    // Aircraft receiver RF power in dBm
     uint8_t fps;            // rf frames per second (fps / 10)
+    uint8_t rssi_ant2_db;   // Antenna 2 RSSI (dBm * -1), 0 if absent or disabled
+    uint8_t active_antenna; // Best receive antenna: 0 = antenna 1, 1 = antenna 2
 ```
+
+> [!NOTE]
+> The last two fields `rssi_ant2_db`/`active_antenna` extend the original 6-byte
+> payload to 8 bytes. Therefore, readers must also support this frame with
+> a 6-byte payload (where `rssi_ant2_db`/`active_antenna` are unavailable).
 
 ## 0x1E Attitude
 
@@ -639,6 +665,18 @@ same as 0x16, but same conversion style as 0x17
     char    VAL4[15];       // 15 characters for the lap time current/split
     char    FREE_TEXT[20];  // Free text of 20 character at the bottom of the screen
 ```
+
+## 0x23 GPS Home
+
+Home position as recorded by the flight controller, typically at arming. Lets the ground side (handset, ground station, antenna tracker) display distance and direction to home using the [0x02 GPS](#0x02-gps) position without having to infer the home point itself.
+
+```cpp
+    int32_t latitude;       // degree / 10`000`000
+    int32_t longitude;      // degree / 10`000`000
+    uint16_t altitude;      // meter - 1000m offset
+```
+
+Units and encoding of `latitude`, `longitude` and `altitude` are the same as in [0x02 GPS](#0x02-gps).
 
 ## 0x27 Reserved
 
@@ -1076,7 +1114,29 @@ unsigned char command_crc8tab[256] = {
 - 0x09 reserved
 - 0x0A Enable RX telemetry
 - 0x0B Disable RX telemetry
+- 0x0C Factory Reset
+- 0x0D Reset to Factory Firmware
 ```
+
+#### 0x32.0x10.0x0C Factory Reset
+
+No payload.
+
+Requests the target device to reset its configuration/NVM to factory defaults. This command is supported by TX and RX devices.
+
+This is equivalent to the `Factory Reset` option in the Agent device menu.
+
+The target device acknowledges the command with [Command ACK](#0x320xff-command-ack) before performing the reset.
+
+#### 0x32.0x10.0x0D Reset to Factory Firmware
+
+No payload.
+
+Requests the target device to reset its configuration/NVM and restore the factory/golden firmware. This command is supported by all TBS receivers and TBS Crossfire 2.0 transmitters.
+
+This is equivalent to the `Factory Firmware` option in the Agent device menu where that option is exposed.
+
+The target device acknowledges the command with [Command ACK](#0x320xff-command-ack) before performing the reset.
 
 ### 0x32.0x12 Reserved
 
