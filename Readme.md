@@ -10,7 +10,7 @@
 - ***PPM:*** PPM protocol decoder
 - ***SymaX:*** SymaX protocol decoder/encoder
 - ***iBus:*** FlySky iBUS (AFHDS 2A) protocol decoder with full support for telemetry
-- ***CRSF:*** CRSF protocol decoder/encoder will full support for all frame types specified by TBS specs
+- ***CRSF:*** CRSF protocol decoder/encoder for the frame types of the TBS specs listed in the configuration options below
 
 ## Build configuration:
 ### CMake build options:
@@ -29,7 +29,7 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | ---------------------------- | ---- | ---------------- | ------------- | --------------------------------------------- |
 | `PWM_ENABLE_STATS`           | Bool | `1`,`0`          | `0`           | Enable protocol statistics                    |
 | `PWM_ENABLE_FRESHNESS_CHECK` | Bool | `1`,`0`          | `0`           | Enable packet freshness check                 |
-| `PWM_MAX_CHANNELS`           | Int  | Positive integer | `4`           | Max number of channels decoded                |
+| `PWM_MAX_CHANNELS`           | Int  | 1..16            | `4`           | Max number of channels decoded                |
 | `PWM_SAMPLES_NUM`            | Int  | Positive integer | `2`           | Number of samples to be averaged, per channel |
 
 ### PPM:
@@ -50,6 +50,7 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | `SYMAX_ENABLE_STATS`           | Bool   | `1`,`0`               | `0`                                                   | Enable protocol statistics                                  |
 | `SYMAX_ENABLE_FRESHNESS_CHECK` | Bool   | `1`,`0`               | `0`, forced to `0` if only `SYMAX_CONFIG_TX` defined  | Enable packet freshness check                               |
 | `SYMAX_SKIP_PREBIND`           | Bool   | `1`,`0`               | `0`                                                   | Skip SymaX pre-bind phase (should not impact functionality) |
+| `SYMAX_UID_ADDRESS`            | Int    | MCU address           | `0x1FFFF7E8` (STM32F1)                                | Address of the MCU unique ID used for the TX address (STM32F4: `0x1FFF7A10`) |
 
 ### iBus:
 | Parameter                     | Type         | Options/Values        | Default Value                             | Description                                |
@@ -59,8 +60,8 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | `IBUS_ENABLE_TELEMETRY`       | Bool         | `1`,`0`               | `0`                                       | Enable sensors telemetry                   |
 | `IBUS_ENABLE_STATS`           | Bool         | `1`,`0`               | `0`                                       | Enable protocol statistics                 |
 | `IBUS_ENABLE_FRESHNESS_CHECK` | Bool         | `1`,`0`               | `0`                                       | Enable packet freshness                    |
-| `IBUS_TEL_MAX_SENSORS`        | Unsigned Int | 0<x<16                | `16`                                      | Max number of sensors managed              |
-| `IBUS_MAX_CHANNELS`           | Unsigned Int | 0<x<14                | `14`                                      | Max number of channels parsed              |
+| `IBUS_TEL_MAX_SENSORS`        | Unsigned Int | 1..16                 | `16`                                      | Max number of sensors managed              |
+| `IBUS_MAX_CHANNELS`           | Unsigned Int | 1..14                 | `14`                                      | Max number of channels parsed              |
 
 ### CRSF:
 | Parameter                            | Type   | Options/Values        | Default Value                                       | Description                                                              |
@@ -77,7 +78,7 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | `CRSF_TEL_ENABLE_VARIO`              | Bool   | `1`,`0`               | `1`                                                 | Enable Vario frame encoding / decoding                                   |
 | `CRSF_TEL_ENABLE_BATTERY_SENSOR`     | Bool   | `1`,`0`               | `1`                                                 | Enable Battery frame encoding / decoding                                 |
 | `CRSF_TEL_ENABLE_BAROALT_VSPEED`     | Bool   | `1`,`0`               | `1`                                                 | Enable Baro Altitude and Vertical Speed frame encoding / decoding        |
-| `CRSF_USE_BAROALT_LUT`               | Bool   | `1`,`0`               | `1`                                                 | Use Baro Altitude and Vertical Speed lookup table instead of calculation |
+| `CRSF_USE_BAROALT_LUT`               | Bool   | `1`,`0`               | `0`                                                 | Use Baro Altitude and Vertical Speed lookup table instead of calculation |
 | `CRSF_TEL_ENABLE_AIRSPEED`           | Bool   | `1`,`0`               | `1`                                                 | Enable Airspeed frame encoding / decoding                                |
 | `CRSF_TEL_ENABLE_HEARTBEAT`          | Bool   | `1`,`0`               | `1`                                                 | Enable Heartbeat frame encoding / decoding                               |
 | `CRSF_TEL_ENABLE_RPM`                | Bool   | `1`,`0`               | `1`                                                 | Enable RPM frame encoding / decoding                                     |
@@ -86,7 +87,8 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | `CRSF_TEL_ENABLE_VTX`                | Bool   | `1`,`0`               | `1`                                                 | Enable VTX frame encoding / decoding                                     |
 | `CRSF_TEL_ENABLE_LINK_STATISTICS`    | Bool   | `1`,`0`               | `1`                                                 | Enable Link Statistics frame encoding / decoding                         |
 | `CRSF_ENABLE_RC_CHANNELS`            | Bool   | `1`,`0`               | `1`                                                 | Enable RC Channels frame encoding / decoding                             |
-| `CRSF_USE_PACKED_RC_BITFIELDS`       | Bool   | `1`,`0`               | `1`                                                 | Use bitfields to speed-up RC Channels parsing                            |
+| `CRSF_USE_PACKED_RC_BITFIELDS`       | Bool   | `1`,`0`               | `1` on little-endian GCC/Clang, `0` otherwise      | Use bitfields to speed-up RC Channels parsing (little-endian only)      |
+| `CRSF_BITFIELDS_MSB_FIRST`           | Bool   | `1`,`0`               | `1` on big-endian targets, `0` otherwise           | Declare the single-byte wire bitfields for MSB-first allocation         |
 | `CRSF_TEL_ENABLE_LINK_STATISTICS_RX` | Bool   | `1`,`0`               | `1`                                                 | Enable RX Link Statistics frame encoding / decoding                      |
 | `CRSF_TEL_ENABLE_LINK_STATISTICS_TX` | Bool   | `1`,`0`               | `1`                                                 | Enable TX Link Statistics frame encoding / decoding                      |
 | `CRSF_TEL_ENABLE_ATTITUDE`           | Bool   | `1`,`0`               | `1`                                                 | Enable Attitude frame encoding / decoding                                |
@@ -97,6 +99,16 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | `CRSF_ENABLE_COMMAND`                | Bool   | `1`,`0`               | `1`                                                 | Enable Command frame encoding / decoding                                 |
 | `CRSF_TEL_ENABLE_MAVLINK_ENVELOPE`   | Bool   | `1`,`0`               | `1`                                                 | Enable MAVLink Envelope frame encoding / decoding                        |
 | `CRSF_TEL_ENABLE_MAVLINK_STATUS`     | Bool   | `1`,`0`               | `1`                                                 | Enable MAVLink Status frame encoding / decoding                          |
+| `CRSF_MAX_COMMAND_PAYLOAD`           | Int    | 6..56                 | `56`                                                | Max command payload, in bytes                                            |
+| `CRSF_MAX_MAVLINK_PAYLOAD`           | Int    | 1..58                 | `58`                                                | Max MAVLink envelope data, in bytes                                      |
+| `CRSF_MAX_PARAM_DATA_LEN`            | Int    | 1..57                 | `32`                                                | Max parameter write data, in bytes                                       |
+
+### Behaviour notes
+- ***PWM:*** each pulse is measured from its rising edge to the following falling edge, modulo the timer period (`timerAutoReload + 1`); a falling edge without a preceding rising edge is ignored. `PWM_processPacket` returns `PWM_ERROR` for a channel index `>= PWM_MAX_CHANNELS`.
+- ***PPM:*** a sync gap completes a frame with fewer channels than `PPM_MAX_CHANNELS`, never an empty one.
+- ***SymaX:*** the TX address is built from the MCU unique ID read at `SYMAX_UID_ADDRESS`; set it for MCU families other than STM32F1.
+- ***iBus:*** sensor IDs and units follow the FlySky table used by FlySky/EdgeTX/OpenTX radios. `IBUS_MEAS_TYPE_PRES`, `GPS_LAT`, `GPS_LON`, `GPS_ALT`, `ALT` and `ALT_MAX` are 4-byte sensors. `HOME_DIST`, `GPS_HEADING` and `FLIGHT_MODE` are aliases of `DIST`, `COG` and `MODE`; `HOME_DIR` and `RSSI` are custom IDs that radios show as raw values. Channel slots are decoded as 12-bit values.
+- ***CRSF:*** the VTX pit-mode bits, the OSD buttons byte and the parameter type/hidden byte are C bitfields; on big-endian targets they are declared in reverse order (`CRSF_BITFIELDS_MSB_FIRST`). RC channel values outside 880..2159 us are clamped to the 11-bit range when encoding.
 
 ## Usage Example
 
@@ -205,4 +217,4 @@ utilsStatus_t RC_readHW(RC_t* RC) {
 | PPM    |     100% |
 | SymaX  |     100% |
 | iBus   |     100% |
-| CRSF   |     100% |
+| CRSF   |    99.9% |
