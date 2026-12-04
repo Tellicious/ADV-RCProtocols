@@ -422,20 +422,17 @@ static uint8_t SymaX_convertRCChannels(int8_t channel) {
 }
 
 static void MCU_SerialNumber(uint8_t* var, int len) {
-// Every STM32 should have 12 bytes long unique id at 0x1FFFF7E8
-#ifdef SYMAX_TEST_ID
     int l = len > 12 ? 12 : len;
+    (void)memset(var, 0x00, (size_t)len); // bytes beyond the 12-byte ID stay 0
+#ifdef SYMAX_TEST_ID
     for (int i = 0; i < l; i++) {
         var[i] = 0xA0 + (i % 10); // Test ID, replace with actual unique ID
     }
 #else
-    const uint8_t* stm32id = (uint8_t*)0x1FFFF7E8;
-    int l = len > 12 ? 12 : len;
+    // 96-bit unique device ID of the MCU, at SYMAX_UID_ADDRESS (address depends on the MCU family)
+    const volatile uint8_t* uid = (const volatile uint8_t*)SYMAX_UID_ADDRESS;
     for (int i = 0; i < l; i++) {
-        var[i] = *stm32id++;
-    }
-    while (l < len) {
-        var[l++] = 0x00;
+        var[i] = uid[i];
     }
 #endif
 }

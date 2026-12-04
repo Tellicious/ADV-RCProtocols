@@ -79,6 +79,10 @@ extern "C" {
 #define SYMAX_SKIP_PREBIND 0
 #endif
 
+#ifndef SYMAX_UID_ADDRESS
+#define SYMAX_UID_ADDRESS 0x1FFFF7E8U /* MCU unique device ID (STM32F1: 0x1FFFF7E8, STM32F4: 0x1FFF7A10) */
+#endif
+
 /* SymaX Protocol Constants --------------------------------------------------*/
 
 #define SYMAX_PREBIND_PACKETS     300 // Packets sent by TX during pre-bind phase
