@@ -2421,6 +2421,18 @@ static void test_roundtrip_rc_channels_packed(void** state) {
         assert_true(abs((int)rx.RC.channels[ii] - (int)tx.RC.channels[ii]) <= 2);
     }
 
+    /* values outside the 11-bit range (880..2159 us) are clamped, not wrapped */
+    tx.RC.channels[0] = 800;
+    tx.RC.channels[1] = 2200;
+    tx.RC.channels[2] = 0;
+    tx.RC.channels[3] = 65535;
+    assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_FRAMETYPE_RC_CHANNELS_PACKED, 0, frame, &frameLength) == CRSF_SUCCESS);
+    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(rx.RC.channels[0], 880);
+    assert_int_equal(rx.RC.channels[1], 2159);
+    assert_int_equal(rx.RC.channels[2], 880);
+    assert_int_equal(rx.RC.channels[3], 2159);
+
 #if CRSF_ENABLE_FRESHNESS_CHECK
     if (CRSF_TRK_FRAMETYPE_RC_CHANNELS_PACKED < 0xFF) {
         mock_timestamp += 10;

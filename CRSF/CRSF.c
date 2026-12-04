@@ -2046,7 +2046,14 @@ static inline uint16_t CRSF_RCTicksToUs(uint32_t ticks) {
 
 #if CRSF_ENABLE_RC_CHANNELS && defined(CRSF_CONFIG_TX)
 static inline uint16_t CRSF_RCUsToTicks(uint16_t us) {
-    const int32_t ticks = ((((int32_t)us - 1500) * 8) / 5) + 992;
+    int32_t ticks = ((((int32_t)us - 1500) * 8) / 5) + 992;
+    if (ticks < 0) {
+        ticks = 0;
+    } else if (ticks > 0x7FF) {
+        ticks = 0x7FF; // 11-bit channel value
+    } else {
+        /* No action required */
+    }
     return (uint16_t)ticks;
 }
 #endif
