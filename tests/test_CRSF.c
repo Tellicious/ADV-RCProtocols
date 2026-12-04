@@ -1233,6 +1233,13 @@ static void test_process_baro(void** state) {
     assert_true(frameType == CRSF_FRAMETYPE_BAROALT_VSPEED);
     assert_int_equal(crsf.BaroAlt_VS.altitude, 1234);
     assert_int_in_range(crsf.BaroAlt_VS.vertical_speed, -155, -145);
+
+    /* most negative packed vertical speed (-128) */
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    const uint8_t pl[] = {0x00, 0x00, 0x80};
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_BAROALT_VSPEED, pl, sizeof(pl));
+    assert_true(CRSF_processFrame(&crsf, frame, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.BaroAlt_VS.vertical_speed, -2688);
 }
 #endif
 #if defined(CRSF_CONFIG_TX) && defined(CRSF_CONFIG_RX) && CRSF_TEL_ENABLE_BAROALT_VSPEED
