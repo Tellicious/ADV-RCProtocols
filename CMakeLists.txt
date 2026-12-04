@@ -76,7 +76,7 @@ if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_CURRENT_SOURCE_DIR})
         target_include_directories(${TARGET_NAME} PRIVATE
             ${CMAKE_SOURCE_DIR}/${PROTOCOL}
         )
-        target_compile_definitions(${TARGET_NAME} PRIVATE ${USER_DEFS} ${DEFS})
+        target_compile_definitions(${TARGET_NAME} PRIVATE ${user_DEFS} ${DEFS})
         target_compile_options(${TARGET_NAME} PRIVATE ${compiler_OPTS})
         target_link_libraries(${TARGET_NAME} PRIVATE cmocka ${MATH_LIBRARY})
         target_link_options(${TARGET_NAME} PRIVATE --coverage)
