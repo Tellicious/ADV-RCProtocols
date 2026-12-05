@@ -271,17 +271,18 @@ typedef enum {
  * Command types
  */
 typedef enum {
-    CRSF_CMDID_COMMAND_ACK = 0xFF, // 0x32.0xFF Command ACK
-    CRSF_CMDID_FC = 0x01,          // 0x32.0x01 FC Commands
-    CRSF_CMDID_BLUETOOTH = 0x03,   // 0x32.0x03 Bluetooth Command
-    CRSF_CMDID_OSD = 0x05,         // 0x32.0x05 OSD Commands
-    CRSF_CMDID_VTX = 0x08,         // 0x32.0x08 VTX Commands
-    CRSF_CMDID_LED = 0x09,         // 0x32.0x09 LED
-    CRSF_CMDID_GENERAL = 0x0A,     // 0x32.0x0A General
-    CRSF_CMDID_CROSSFIRE = 0x10,   // 0x32.0x10 Crossfire
-    CRSF_CMDID_RESERVED_12 = 0x12, // 0x32.0x12 Reserved
-    CRSF_CMDID_FLOW_CTRL = 0x20,   // 0x32.0x20 Flow Control Frame
-    CRSF_CMDID_SCREEN = 0x22       // 0x32.0x22 Screen Command
+    CRSF_CMDID_COMMAND_ACK = 0xFF,  // 0x32.0xFF Command ACK
+    CRSF_CMDID_FC = 0x01,           // 0x32.0x01 FC Commands
+    CRSF_CMDID_BLUETOOTH = 0x03,    // 0x32.0x03 Bluetooth Command
+    CRSF_CMDID_OSD = 0x05,          // 0x32.0x05 OSD Commands
+    CRSF_CMDID_VTX = 0x08,          // 0x32.0x08 VTX Commands
+    CRSF_CMDID_LED = 0x09,          // 0x32.0x09 LED
+    CRSF_CMDID_GENERAL = 0x0A,      // 0x32.0x0A General
+    CRSF_CMDID_CROSSFIRE = 0x10,    // 0x32.0x10 Crossfire
+    CRSF_CMDID_RESERVED_12 = 0x12,  // 0x32.0x12 Reserved
+    CRSF_CMDID_RC_OVER_WIFI = 0x13, // 0x32.0x13 RC Over WiFi (Game Mode)
+    CRSF_CMDID_FLOW_CTRL = 0x20,    // 0x32.0x20 Flow Control Frame
+    CRSF_CMDID_SCREEN = 0x22        // 0x32.0x22 Screen Command
 } CRSF_CommandID_t;
 
 /**
@@ -369,9 +370,21 @@ typedef enum {
     CRSF_CMD_CF_SET_BIND_ID = 0x03,         // payload not detailed by spec
     CRSF_CMD_CF_MODEL_SELECTION = 0x05,     // uint8 Model Number
     CRSF_CMD_CF_CURRENT_MODEL_QUERY = 0x06, // query
-    CRSF_CMD_CF_CURRENT_MODEL_REPLY = 0x07  // uint8 Model Number
+    CRSF_CMD_CF_CURRENT_MODEL_REPLY = 0x07, // uint8 Model Number
     // 0x08, 0x09 reserved
+    CRSF_CMD_CF_ENABLE_RX_TELEMETRY = 0x0A,      // no payload
+    CRSF_CMD_CF_DISABLE_RX_TELEMETRY = 0x0B,     // no payload
+    CRSF_CMD_CF_FACTORY_RESET = 0x0C,            // no payload
+    CRSF_CMD_CF_RESET_TO_FACTORY_FIRMWARE = 0x0D // no payload
 } CRSF_CommandCF_subCMD_t;
+
+/**
+ * 0x32.0x13 RC Over WiFi (Game Mode)
+ */
+typedef enum {
+    CRSF_CMD_RCWIFI_ENABLE = 0x01, // Enable RC over WiFi
+    CRSF_CMD_RCWIFI_DISABLE = 0x02 // Disable RC over WiFi
+} CRSF_CommandRCWiFi_subCMD_t;
 
 /**
  * 0x32.0x20 Flow Control Frame
@@ -537,6 +550,9 @@ typedef struct {
     uint8_t temp_source_id;                           // Identifies the source of the temperature data (e.g., 0 = FC including all ESCs, 1 = Ambient, etc.)
     int16_t temperature[CRSF_MAX_TEMPERATURE_VALUES]; // up to 20 temperature values in deci-degree (tenths of a degree) Celsius (e.g., 250 = 25.0°C, -50 = -5.0°C)
 } CRSF_Temperature_t;
+
+#define CRSF_TEMP_SOURCE_TX_DEVICE 0xEEU /* TX device temperature */
+#define CRSF_TEMP_SOURCE_RX_DEVICE 0xECU /* RX device temperature */
 
 /** 
  * CRSF_FRAMETYPE_VOLTAGES payload
@@ -1081,6 +1097,11 @@ typedef union {
             uint8_t Model_Number;
         };
     } crossfire;
+
+    // RC over WiFi
+    struct {
+        CRSF_CommandRCWiFi_subCMD_t subCommand;
+    } rcOverWiFi;
 
     // Flow control
     struct {

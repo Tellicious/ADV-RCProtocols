@@ -1631,6 +1631,10 @@ static CRSF_Status_t CRSF_encodeCommandPayload(CRSF_CommandID_t commandID, const
             }
             break;
 
+        case CRSF_CMDID_RC_OVER_WIFI:
+            payload[off] = (uint8_t)in->rcOverWiFi.subCommand;
+            off++;
+            break;
         case CRSF_CMDID_FLOW_CTRL:
             payload[off] = (uint8_t)in->flow.subCommand;
             off++;
@@ -1888,6 +1892,13 @@ static CRSF_Status_t CRSF_decodeCommandPayload(CRSF_CommandID_t commandID, CRSF_
                     break;
                 default: break;
             }
+            break;
+
+        case CRSF_CMDID_RC_OVER_WIFI:
+            if (length < 1U) {
+                return CRSF_ERROR_TYPE_LENGTH;
+            }
+            out->rcOverWiFi.subCommand = (CRSF_CommandRCWiFi_subCMD_t)payload[off];
             break;
 
         case CRSF_CMDID_FLOW_CTRL:

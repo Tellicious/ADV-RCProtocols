@@ -1722,6 +1722,10 @@ static void test_process_temp(void** state) {
     assert_int_equal(crsf.Temperature.temp_source_id, 11);
     assert_int_equal(crsf.Temperature.temperature[0], 25.3 * 10);
     assert_int_equal(crsf.Temperature.temperature[1], -12.1 * 10);
+
+    /* fixed source IDs */
+    assert_int_equal(CRSF_TEMP_SOURCE_TX_DEVICE, CRSF_ADDRESS_CRSF_TRANSMITTER);
+    assert_int_equal(CRSF_TEMP_SOURCE_RX_DEVICE, CRSF_ADDRESS_CRSF_RECEIVER);
 }
 #endif
 #if defined(CRSF_CONFIG_TX) && defined(CRSF_CONFIG_RX) && CRSF_TEL_ENABLE_TEMPERATURE
@@ -6340,6 +6344,21 @@ static void test_build_cmd_cf_all(void** state) {
         crsf.Command.payload.crossfire.setBindId.len = 200U;
         assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_COMMAND, 0, builtFrame, &frameLength) == CRSF_ERROR_TYPE_LENGTH);
     }
+    /* sub-commands without payload: enable/disable RX telemetry, factory reset, reset to factory firmware */
+    for (uint8_t sub = CRSF_CMD_CF_ENABLE_RX_TELEMETRY; sub <= CRSF_CMD_CF_RESET_TO_FACTORY_FIRMWARE; sub++) {
+        CRSF_t crsf;
+        uint8_t builtFrame[64], frameLength = 0, goldenFrame[48], goldenLength = 0;
+        CRSF_init(&crsf);
+        crsf.Command.dest_address = CRSF_ADDRESS_FLIGHT_CONTROLLER;
+        crsf.Command.origin_address = CRSF_ADDRESS_RADIO_TRANSMITTER;
+        crsf.Command.Command_ID = CRSF_CMDID_CROSSFIRE;
+        crsf.Command.payload.crossfire.subCommand = (CRSF_CommandCF_subCMD_t)sub;
+        assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_COMMAND, 0, builtFrame, &frameLength) == CRSF_SUCCESS);
+        test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_CROSSFIRE, &sub, 1, goldenFrame,
+                                    &goldenLength);
+        assert_int_equal(frameLength, goldenLength);
+        assert_memory_equal(builtFrame, goldenFrame, frameLength);
+    }
 }
 #endif
 
@@ -6379,6 +6398,17 @@ static void test_process_cmd_cf_all(void** state) {
         CRSF_init(&crsf);
         assert_true(CRSF_processFrame(&crsf, goldenFrame, &frameType) == CRSF_SUCCESS);
         assert_int_equal((uint8_t)crsf.Command.payload.crossfire.subCommand, 0x7E);
+    }
+    /* sub-commands without payload: enable/disable RX telemetry, factory reset, reset to factory firmware */
+    for (uint8_t sub = CRSF_CMD_CF_ENABLE_RX_TELEMETRY; sub <= CRSF_CMD_CF_RESET_TO_FACTORY_FIRMWARE; sub++) {
+        CRSF_t crsf;
+        uint8_t goldenFrame[48], goldenLength = 0;
+        CRSF_FrameType_t frameType = 0;
+        test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_CROSSFIRE, &sub, 1, goldenFrame,
+                                    &goldenLength);
+        CRSF_init(&crsf);
+        assert_true(CRSF_processFrame(&crsf, goldenFrame, &frameType) == CRSF_SUCCESS);
+        assert_int_equal(crsf.Command.payload.crossfire.subCommand, sub);
     }
 }
 
@@ -6439,6 +6469,57 @@ static void test_roundtrip_cmd_cf(void** state) {
 #endif
 
 // 0x20 FLOW CONTROL
+
+#if defined(CRSF_CONFIG_TX)
+static void test_build_cmd_rcwifi_all(void** state) {
+    (void)state;
+    /* spec examples: dest = TX module, origin = WiFi receiver */
+    const uint8_t enable[] = {0xC8, 0x07, 0x32, 0xEE, 0x13, 0x13, 0x01, 0x66, 0x06};
+    const uint8_t disable[] = {0xC8, 0x07, 0x32, 0xEE, 0x13, 0x13, 0x02, 0x12, 0x8E};
+    CRSF_t crsf;
+    uint8_t builtFrame[64], frameLength = 0;
+    CRSF_init(&crsf);
+    crsf.Command.dest_address = CRSF_ADDRESS_CRSF_TRANSMITTER;
+    crsf.Command.origin_address = CRSF_ADDRESS_WIFI_RECEIVER;
+    crsf.Command.Command_ID = CRSF_CMDID_RC_OVER_WIFI;
+    crsf.Command.payload.rcOverWiFi.subCommand = CRSF_CMD_RCWIFI_ENABLE;
+    assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_COMMAND, 0, builtFrame, &frameLength) == CRSF_SUCCESS);
+    assert_int_equal(frameLength, sizeof(enable));
+    assert_memory_equal(builtFrame, enable, sizeof(enable));
+    crsf.Command.payload.rcOverWiFi.subCommand = CRSF_CMD_RCWIFI_DISABLE;
+    assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_COMMAND, 0, builtFrame, &frameLength) == CRSF_SUCCESS);
+    assert_int_equal(frameLength, sizeof(disable));
+    assert_memory_equal(builtFrame, disable, sizeof(disable));
+}
+#endif
+
+#if defined(CRSF_CONFIG_RX)
+static void test_process_cmd_rcwifi_all(void** state) {
+    (void)state;
+    const uint8_t enable[] = {0xC8, 0x07, 0x32, 0xEE, 0x13, 0x13, 0x01, 0x66, 0x06};
+    const uint8_t disable[] = {0xC8, 0x07, 0x32, 0xEE, 0x13, 0x13, 0x02, 0x12, 0x8E};
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType = 0;
+    CRSF_init(&crsf);
+    assert_true(CRSF_processFrame(&crsf, enable, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.Command.Command_ID, CRSF_CMDID_RC_OVER_WIFI);
+    assert_int_equal(crsf.Command.origin_address, CRSF_ADDRESS_WIFI_RECEIVER);
+    assert_int_equal(crsf.Command.payload.rcOverWiFi.subCommand, CRSF_CMD_RCWIFI_ENABLE);
+    assert_true(CRSF_processFrame(&crsf, disable, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.Command.payload.rcOverWiFi.subCommand, CRSF_CMD_RCWIFI_DISABLE);
+}
+
+static void test_process_cmd_rcwifi_invalid_len(void** state) {
+    (void)state;
+    uint8_t frame[32], frameLength = 0;
+    test_build_golden_CMD_frame(CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_CMDID_RC_OVER_WIFI, NULL, 0, frame,
+                                &frameLength);
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType = 0;
+    CRSF_init(&crsf);
+    assert_true(CRSF_processFrame(&crsf, frame, &frameType) == CRSF_ERROR_TYPE_LENGTH);
+}
+#endif
 
 #if defined(CRSF_CONFIG_TX)
 static void test_build_cmd_flow_all(void** state) {
@@ -7550,6 +7631,13 @@ int main(void) {
 #endif
 #if defined(CRSF_CONFIG_TX) && defined(CRSF_CONFIG_RX)
         cmocka_unit_test(test_roundtrip_cmd_cf),
+#endif
+#if defined(CRSF_CONFIG_TX)
+        cmocka_unit_test(test_build_cmd_rcwifi_all),
+#endif
+#if defined(CRSF_CONFIG_RX)
+        cmocka_unit_test(test_process_cmd_rcwifi_all),
+        cmocka_unit_test(test_process_cmd_rcwifi_invalid_len),
 #endif
 
     // 0x20 FLOW CONTROL
