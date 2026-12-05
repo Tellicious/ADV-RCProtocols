@@ -784,13 +784,19 @@ CRSF_Status_t CRSF_processFrame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameTy
 #endif
 
 #if CRSF_TEL_ENABLE_LINK_STATISTICS_RX
-            PROCESS_FRAME(LINK_STATISTICS_RX, LinkStatisticsRX);
+        case CRSF_FRAMETYPE_LINK_STATISTICS_RX:
+            /* legacy frames do not carry rssi_ant2_db / active_antenna: they read as 0 */
+            (void)memset(&(crsf->LinkStatisticsRX), 0x00, sizeof(CRSF_LinkStatisticsRX_t));
+            (void)memcpy(&(crsf->LinkStatisticsRX), payload, ((size_t)payloadLength < sizeof(CRSF_LinkStatisticsRX_t)) ? payloadLength : sizeof(CRSF_LinkStatisticsRX_t));
             UPDATE_FRESHNESS(LINK_STATISTICS_RX);
             break;
 #endif
 
 #if CRSF_TEL_ENABLE_LINK_STATISTICS_TX
-            PROCESS_FRAME(LINK_STATISTICS_TX, LinkStatisticsTX);
+        case CRSF_FRAMETYPE_LINK_STATISTICS_TX:
+            /* legacy frames do not carry rssi_ant2_db / active_antenna: they read as 0 */
+            (void)memset(&(crsf->LinkStatisticsTX), 0x00, sizeof(CRSF_LinkStatisticsTX_t));
+            (void)memcpy(&(crsf->LinkStatisticsTX), payload, ((size_t)payloadLength < sizeof(CRSF_LinkStatisticsTX_t)) ? payloadLength : sizeof(CRSF_LinkStatisticsTX_t));
             UPDATE_FRESHNESS(LINK_STATISTICS_TX);
             break;
 #endif
@@ -1023,10 +1029,10 @@ static uint8_t CRSF_validateFrameLength(CRSF_FrameType_t type, uint8_t payloadLe
         case CRSF_FRAMETYPE_RC_CHANNELS_PACKED: return (payloadLength >= CRSF_WIRE_SIZE_RC_CHANNELS_PACKED);
 #endif
 #if CRSF_TEL_ENABLE_LINK_STATISTICS_RX
-        case CRSF_FRAMETYPE_LINK_STATISTICS_RX: return (payloadLength >= CRSF_WIRE_SIZE_LINK_STATISTICS_RX);
+        case CRSF_FRAMETYPE_LINK_STATISTICS_RX: return (payloadLength >= CRSF_WIRE_SIZE_LINK_STATISTICS_RX_MIN);
 #endif
 #if CRSF_TEL_ENABLE_LINK_STATISTICS_TX
-        case CRSF_FRAMETYPE_LINK_STATISTICS_TX: return (payloadLength >= CRSF_WIRE_SIZE_LINK_STATISTICS_TX);
+        case CRSF_FRAMETYPE_LINK_STATISTICS_TX: return (payloadLength >= CRSF_WIRE_SIZE_LINK_STATISTICS_TX_MIN);
 #endif
 #if CRSF_TEL_ENABLE_ATTITUDE && defined(CRSF_CONFIG_TX)
         case CRSF_FRAMETYPE_ATTITUDE: return (payloadLength >= CRSF_WIRE_SIZE_ATTITUDE);

@@ -541,8 +541,8 @@ static void test_valid_lengths(void** state) {
         {CRSF_FRAMETYPE_LINK_STATISTICS, CRSF_WIRE_SIZE_LINK_STATISTICS, CRSF_WIRE_SIZE_LINK_STATISTICS},
         {CRSF_FRAMETYPE_LINK_STATISTICS_REPEATER, CRSF_WIRE_SIZE_LINK_STATISTICS_REPEATER, CRSF_WIRE_SIZE_LINK_STATISTICS_REPEATER},
         {CRSF_FRAMETYPE_RC_CHANNELS_PACKED, CRSF_WIRE_SIZE_RC_CHANNELS_PACKED, CRSF_WIRE_SIZE_RC_CHANNELS_PACKED},
-        {CRSF_FRAMETYPE_LINK_STATISTICS_RX, CRSF_WIRE_SIZE_LINK_STATISTICS_RX, CRSF_WIRE_SIZE_LINK_STATISTICS_RX},
-        {CRSF_FRAMETYPE_LINK_STATISTICS_TX, CRSF_WIRE_SIZE_LINK_STATISTICS_TX, CRSF_WIRE_SIZE_LINK_STATISTICS_TX},
+        {CRSF_FRAMETYPE_LINK_STATISTICS_RX, CRSF_WIRE_SIZE_LINK_STATISTICS_RX_MIN, CRSF_WIRE_SIZE_LINK_STATISTICS_RX},
+        {CRSF_FRAMETYPE_LINK_STATISTICS_TX, CRSF_WIRE_SIZE_LINK_STATISTICS_TX_MIN, CRSF_WIRE_SIZE_LINK_STATISTICS_TX},
         {CRSF_FRAMETYPE_ATTITUDE, CRSF_WIRE_SIZE_ATTITUDE, CRSF_WIRE_SIZE_ATTITUDE},
         {CRSF_FRAMETYPE_MAVLINK_FC, CRSF_WIRE_SIZE_MAVLINK_FC, CRSF_WIRE_SIZE_MAVLINK_FC},
         {CRSF_FRAMETYPE_FLIGHT_MODE, CRSF_WIRE_SIZE_FLIGHT_MODE_MIN, 16},
@@ -2475,10 +2475,17 @@ static void test_build_link_rx_id(void** state) {
     crsf.LinkStatisticsRX.link_quality = 80;
     crsf.LinkStatisticsRX.snr = -10;
     crsf.LinkStatisticsRX.rf_power_db = 14;
+    crsf.LinkStatisticsRX.rssi_ant2_db = 90;
+    crsf.LinkStatisticsRX.active_antenna = 1;
     assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_LINK_STATISTICS_RX, 0, frame, &frameLength) == CRSF_SUCCESS);
-    for (uint8_t ii = 0; ii < frameLength; ii++) {
-        assert_int_equal(frame[ii], test_link_rx_id_packet[ii]);
-    }
+    /* extended form: legacy payload + rssi_ant2_db + active_antenna */
+    uint8_t pl[CRSF_WIRE_SIZE_LINK_STATISTICS_RX], golden[CRSF_MAX_FRAME_LEN];
+    memcpy(pl, &test_link_rx_id_packet[CRSF_STD_HDR_SIZE], CRSF_WIRE_SIZE_LINK_STATISTICS_RX_MIN);
+    pl[5] = 90;
+    pl[6] = 1;
+    const uint8_t goldenLength = test_make_frame(golden, CRSF_FRAMETYPE_LINK_STATISTICS_RX, pl, sizeof(pl));
+    assert_int_equal(frameLength, goldenLength);
+    assert_memory_equal(frame, golden, goldenLength);
 }
 
 static void test_process_link_rx_id(void** state) {
@@ -2493,6 +2500,22 @@ static void test_process_link_rx_id(void** state) {
     assert_int_equal(crsf.LinkStatisticsRX.link_quality, 80);
     assert_int_equal(crsf.LinkStatisticsRX.snr, -10);
     assert_int_equal(crsf.LinkStatisticsRX.rf_power_db, 14);
+    assert_int_equal(crsf.LinkStatisticsRX.rssi_ant2_db, 0); /* legacy frame */
+    assert_int_equal(crsf.LinkStatisticsRX.active_antenna, 0);
+
+    /* extended form with rssi_ant2_db and active_antenna */
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    const uint8_t ext[] = {50, 80, 100, (uint8_t)-7, 20, 55, 1};
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_LINK_STATISTICS_RX, ext, sizeof(ext));
+    assert_true(CRSF_processFrame(&crsf, frame, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.LinkStatisticsRX.rf_power_db, 20);
+    assert_int_equal(crsf.LinkStatisticsRX.rssi_ant2_db, 55);
+    assert_int_equal(crsf.LinkStatisticsRX.active_antenna, 1);
+
+    /* a following legacy frame clears them */
+    assert_true(CRSF_processFrame(&crsf, test_link_rx_id_packet, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.LinkStatisticsRX.rssi_ant2_db, 0);
+    assert_int_equal(crsf.LinkStatisticsRX.active_antenna, 0);
 }
 #endif
 #if defined(CRSF_CONFIG_TX) && defined(CRSF_CONFIG_RX) && CRSF_TEL_ENABLE_LINK_STATISTICS_RX
@@ -2559,10 +2582,17 @@ static void test_build_link_tx_id(void** state) {
     crsf.LinkStatisticsTX.snr = -7;
     crsf.LinkStatisticsTX.rf_power_db = 12;
     crsf.LinkStatisticsTX.fps = 30;
+    crsf.LinkStatisticsTX.rssi_ant2_db = 44;
+    crsf.LinkStatisticsTX.active_antenna = 0;
     assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_LINK_STATISTICS_TX, 0, frame, &frameLength) == CRSF_SUCCESS);
-    for (uint8_t ii = 0; ii < frameLength; ii++) {
-        assert_int_equal(frame[ii], test_link_tx_id_packet[ii]);
-    }
+    /* extended form: legacy payload + rssi_ant2_db + active_antenna */
+    uint8_t pl[CRSF_WIRE_SIZE_LINK_STATISTICS_TX], golden[CRSF_MAX_FRAME_LEN];
+    memcpy(pl, &test_link_tx_id_packet[CRSF_STD_HDR_SIZE], CRSF_WIRE_SIZE_LINK_STATISTICS_TX_MIN);
+    pl[6] = 44;
+    pl[7] = 0;
+    const uint8_t goldenLength = test_make_frame(golden, CRSF_FRAMETYPE_LINK_STATISTICS_TX, pl, sizeof(pl));
+    assert_int_equal(frameLength, goldenLength);
+    assert_memory_equal(frame, golden, goldenLength);
 }
 
 static void test_process_link_tx_id(void** state) {
@@ -2578,6 +2608,22 @@ static void test_process_link_tx_id(void** state) {
     assert_int_equal(crsf.LinkStatisticsTX.snr, -7);
     assert_int_equal(crsf.LinkStatisticsTX.rf_power_db, 12);
     assert_int_equal(crsf.LinkStatisticsTX.fps, 30);
+    assert_int_equal(crsf.LinkStatisticsTX.rssi_ant2_db, 0); /* legacy frame */
+    assert_int_equal(crsf.LinkStatisticsTX.active_antenna, 0);
+
+    /* extended form with rssi_ant2_db and active_antenna */
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    const uint8_t ext[] = {40, 22, 50, (uint8_t)-7, 12, 30, 66, 1};
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_LINK_STATISTICS_TX, ext, sizeof(ext));
+    assert_true(CRSF_processFrame(&crsf, frame, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.LinkStatisticsTX.fps, 30);
+    assert_int_equal(crsf.LinkStatisticsTX.rssi_ant2_db, 66);
+    assert_int_equal(crsf.LinkStatisticsTX.active_antenna, 1);
+
+    /* a following legacy frame clears them */
+    assert_true(CRSF_processFrame(&crsf, test_link_tx_id_packet, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.LinkStatisticsTX.rssi_ant2_db, 0);
+    assert_int_equal(crsf.LinkStatisticsTX.active_antenna, 0);
 }
 #endif
 #if defined(CRSF_CONFIG_TX) && defined(CRSF_CONFIG_RX) && CRSF_TEL_ENABLE_LINK_STATISTICS_TX

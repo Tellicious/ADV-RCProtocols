@@ -133,8 +133,10 @@ extern "C" {
 #define CRSF_WIRE_SIZE_LINK_STATISTICS          10U
 #define CRSF_WIRE_SIZE_LINK_STATISTICS_REPEATER 10U /* identical layout to 0x14 */
 #define CRSF_WIRE_SIZE_RC_CHANNELS_PACKED       22U /* 16 × 11 bits = 176 bits = 22 bytes */
-#define CRSF_WIRE_SIZE_LINK_STATISTICS_RX       5U
-#define CRSF_WIRE_SIZE_LINK_STATISTICS_TX       6U
+#define CRSF_WIRE_SIZE_LINK_STATISTICS_RX       7U
+#define CRSF_WIRE_SIZE_LINK_STATISTICS_RX_MIN   5U
+#define CRSF_WIRE_SIZE_LINK_STATISTICS_TX       8U
+#define CRSF_WIRE_SIZE_LINK_STATISTICS_TX_MIN   6U
 #define CRSF_WIRE_SIZE_ATTITUDE                 6U
 #define CRSF_WIRE_SIZE_MAVLINK_FC               9U
 #define CRSF_WIRE_SIZE_FLIGHT_MODE_MIN          1U /* at least NUL terminator */
@@ -728,12 +730,13 @@ typedef union {
  * CRSF_FRAMETYPE_LINK_STATISTICS_RX payload
  */
 typedef struct {
-
-    uint8_t rssi_db;      // RSSI (dBm * -1)
-    uint8_t rssi_percent; // RSSI in percent
-    uint8_t link_quality; // Package success rate / Link quality (%)
-    int8_t snr;           // SNR (dB)
-    uint8_t rf_power_db;  // rf power in dBm
+    uint8_t rssi_db;        // Antenna 1 RSSI (dBm * -1)
+    uint8_t rssi_percent;   // Link RSSI in percent
+    uint8_t link_quality;   // Package success rate / Link quality (%)
+    int8_t snr;             // SNR (dB)
+    uint8_t rf_power_db;    // Ground transmitter RF power in dBm
+    uint8_t rssi_ant2_db;   // Antenna 2 RSSI (dBm * -1), 0 if absent or disabled
+    uint8_t active_antenna; // Best receive antenna: 0 = antenna 1, 1 = antenna 2
 } CRSF_LinkStatisticsRX_t;
 
 _Static_assert(sizeof(CRSF_LinkStatisticsRX_t) == CRSF_WIRE_SIZE_LINK_STATISTICS_RX, "CRSF_LinkStatisticsRX_t wire size mismatch");
@@ -742,12 +745,14 @@ _Static_assert(sizeof(CRSF_LinkStatisticsRX_t) == CRSF_WIRE_SIZE_LINK_STATISTICS
  * CRSF_FRAMETYPE_LINK_STATISTICS_TX payload
  */
 typedef struct {
-    uint8_t rssi_db;      // RSSI (dBm * -1)
-    uint8_t rssi_percent; // RSSI in percent
-    uint8_t link_quality; // Package success rate / Link quality (%)
-    int8_t snr;           // SNR (dB)
-    uint8_t rf_power_db;  // rf power in dBm
-    uint8_t fps;          // rf frames per second (fps / 10)
+    uint8_t rssi_db;        // Antenna 1 RSSI (dBm * -1)
+    uint8_t rssi_percent;   // Link RSSI in percent
+    uint8_t link_quality;   // Package success rate / Link quality (%)
+    int8_t snr;             // SNR (dB)
+    uint8_t rf_power_db;    // Aircraft receiver RF power in dBm
+    uint8_t fps;            // rf frames per second (fps / 10)
+    uint8_t rssi_ant2_db;   // Antenna 2 RSSI (dBm * -1), 0 if absent or disabled
+    uint8_t active_antenna; // Best receive antenna: 0 = antenna 1, 1 = antenna 2
 } CRSF_LinkStatisticsTX_t;
 
 _Static_assert(sizeof(CRSF_LinkStatisticsTX_t) == CRSF_WIRE_SIZE_LINK_STATISTICS_TX, "CRSF_LinkStatisticsTX_t wire size mismatch");
@@ -806,7 +811,6 @@ typedef struct {
 } CRSF_GPS_Home_t;
 
 _Static_assert(sizeof(CRSF_GPS_Home_t) == CRSF_WIRE_SIZE_GPS_HOME, "CRSF_GPS_Home_t wire size mismatch");
-
 
 /**
  * CRSF_FRAMETYPE_DEVICE_PING payload
