@@ -1175,25 +1175,17 @@ static void CRSF_packBaroAltVSpeed(uint8_t* payload, const CRSF_BaroAlt_VS_t* ba
     // Pack vertical speed
     int8_t vsPacked;
 #if CRSF_USE_BAROALT_LUT
-    if (baroAltVS->vertical_speed == 0) {
-        vsPacked = 0;
-    } else {
-        uint8_t idx = CRSF_findPackedVSpeed((uint16_t)ABS(baroAltVS->vertical_speed));
-        int32_t vsRaw = (int32_t)idx * SIGN(baroAltVS->vertical_speed);
-        vsPacked = (int8_t)vsRaw;
-    }
+    const uint8_t idx = CRSF_findPackedVSpeed((uint16_t)ABS(baroAltVS->vertical_speed));
+    const int32_t vsRaw = (int32_t)idx * SIGN(baroAltVS->vertical_speed);
+    vsPacked = (int8_t)vsRaw;
 #else
     const float Kl = 100.0f;
     const float Kr = 0.026f;
-    if (baroAltVS->vertical_speed == 0) {
-        vsPacked = 0;
-    } else {
-        float vsAbs = roundf(logf((ABS((float)baroAltVS->vertical_speed) / Kl) + 1.0f) / Kr);
-        if (vsAbs > 127.0f) {
-            vsAbs = 127.0f;
-        }
-        vsPacked = (int8_t)(vsAbs * (float)SIGN(baroAltVS->vertical_speed));
+    float vsAbs = roundf(logf((ABS((float)baroAltVS->vertical_speed) / Kl) + 1.0f) / Kr);
+    if (vsAbs > 127.0f) {
+        vsAbs = 127.0f;
     }
+    vsPacked = (int8_t)(vsAbs * (float)SIGN(baroAltVS->vertical_speed));
 #endif /* CRSF_USE_BAROALT_LUT */
 
     payload[0] = (uint8_t)((altPacked >> 8U) & 0xFFU);
@@ -1217,12 +1209,8 @@ static void CRSF_unpackBaroAltVSpeed(const uint8_t* payload, CRSF_BaroAlt_VS_t* 
     }
     // Unpack vertical speed
 #if CRSF_USE_BAROALT_LUT
-    if (vsPacked == 0) {
-        baroAltVS->vertical_speed = 0;
-    } else {
-        int32_t vsLut = (int32_t)CRSF_VSPEED_LUT[ABS(vsPacked)] * SIGN(vsPacked);
-        baroAltVS->vertical_speed = (int16_t)vsLut;
-    }
+    const int32_t vsLut = (int32_t)CRSF_VSPEED_LUT[ABS(vsPacked)] * SIGN(vsPacked);
+    baroAltVS->vertical_speed = (int16_t)vsLut;
 #else
     const float Kl = 100.0f;
     const float Kr = 0.026f;
