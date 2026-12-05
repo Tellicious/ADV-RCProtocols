@@ -1142,10 +1142,15 @@ static void test_build_battery(void** state) {
     crsf.Battery.current = 123;        // 12.3A
     crsf.Battery.capacity_used = 1500; // 1500 mAh
     crsf.Battery.remaining = 78;       // 78%
+    crsf.Battery.id = 3;
     assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_BATTERY_SENSOR, 0, frame, &frameLength) == CRSF_SUCCESS);
-    for (uint8_t ii = 0; ii < frameLength; ii++) {
-        assert_int_equal(frame[ii], test_battery_packet[ii]);
-    }
+    /* legacy payload + optional sensor id */
+    uint8_t pl[CRSF_WIRE_SIZE_BATTERY_SENSOR_ID], golden[CRSF_MAX_FRAME_LEN];
+    memcpy(pl, &test_battery_packet[CRSF_STD_HDR_SIZE], CRSF_WIRE_SIZE_BATTERY_SENSOR);
+    pl[8] = 3;
+    const uint8_t goldenLength = test_make_frame(golden, CRSF_FRAMETYPE_BATTERY_SENSOR, pl, sizeof(pl));
+    assert_int_equal(frameLength, goldenLength);
+    assert_memory_equal(frame, golden, goldenLength);
 }
 #endif
 #if CRSF_TEL_ENABLE_BATTERY_SENSOR && defined(CRSF_CONFIG_TX)
@@ -1160,6 +1165,17 @@ static void test_process_battery(void** state) {
     assert_int_equal(crsf.Battery.current, 123);
     assert_int_equal(crsf.Battery.capacity_used, 1500);
     assert_int_equal(crsf.Battery.remaining, 78);
+    assert_int_equal(crsf.Battery.id, 0); /* legacy frame */
+
+    /* optional sensor id */
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t pl[CRSF_WIRE_SIZE_BATTERY_SENSOR_ID];
+    memcpy(pl, &test_battery_packet[CRSF_STD_HDR_SIZE], CRSF_WIRE_SIZE_BATTERY_SENSOR);
+    pl[8] = 7;
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_BATTERY_SENSOR, pl, sizeof(pl));
+    assert_true(CRSF_processFrame(&crsf, frame, &frameType) == CRSF_SUCCESS);
+    assert_int_equal(crsf.Battery.remaining, 78);
+    assert_int_equal(crsf.Battery.id, 7);
 }
 #endif
 #if defined(CRSF_CONFIG_TX) && defined(CRSF_CONFIG_RX) && CRSF_TEL_ENABLE_BATTERY_SENSOR

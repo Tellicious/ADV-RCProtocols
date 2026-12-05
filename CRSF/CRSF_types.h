@@ -119,7 +119,8 @@ extern "C" {
 #define CRSF_WIRE_SIZE_GPS_EXTENDED             20U
 #define CRSF_WIRE_SIZE_GPS_HOME                 10U
 #define CRSF_WIRE_SIZE_VARIO                    2U
-#define CRSF_WIRE_SIZE_BATTERY_SENSOR           8U /* uint24 capacity on wire (sizeof struct = 9) */
+#define CRSF_WIRE_SIZE_BATTERY_SENSOR           8U /* uint24 capacity on wire, without the optional id */
+#define CRSF_WIRE_SIZE_BATTERY_SENSOR_ID        9U /* with the optional sensor id */
 #define CRSF_WIRE_SIZE_BAROALT_VSPEED           3U /* packed representation (sizeof struct = 6) */
 #define CRSF_WIRE_SIZE_AIRSPEED                 2U
 #define CRSF_WIRE_SIZE_HEARTBEAT                2U
@@ -499,6 +500,7 @@ typedef struct {
     //uint24_t capacity_used; // Capacity used (mAh) - as per specs
     uint32_t capacity_used; // Capacity used (mAh)
     uint8_t remaining;      // Battery remaining (percent)
+    uint8_t id;             // Sensor id (optional on the wire, 0 if absent)
 } CRSF_Battery_t;
 
 /**

@@ -238,6 +238,8 @@ CRSF_Status_t CRSF_buildFrame(CRSF_t* crsf, uint8_t bus_addr, CRSF_FrameType_t t
             off++;
             payload[off] = crsf->Battery.remaining;
             off++;
+            payload[off] = crsf->Battery.id;
+            off++;
             *frameLength += off;
             break;
 #endif
@@ -656,6 +658,7 @@ CRSF_Status_t CRSF_processFrame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameTy
             crsf->Battery.capacity_used = ((uint32_t)payload[off] << 16) | ((uint32_t)payload[off + 1U] << 8) | ((uint32_t)payload[off + 2U]);
             off += 3U; //sizeof uint24_t
             crsf->Battery.remaining = payload[off];
+            crsf->Battery.id = (payloadLength >= CRSF_WIRE_SIZE_BATTERY_SENSOR_ID) ? payload[off + 1U] : 0U;
             UPDATE_FRESHNESS(BATTERY_SENSOR);
             break;
 #endif
