@@ -117,6 +117,8 @@ if (${CMAKE_SOURCE_DIR} STREQUAL ${CMAKE_CURRENT_SOURCE_DIR})
     add_protocol_test(iBus test_iBus_rx_stats_fresh "IBUS_ENABLE_TELEMETRY=0;IBUS_ENABLE_STATS=1;IBUS_ENABLE_FRESHNESS_CHECK=1")
     # RX full: RC with telemetry and stats/freshness
     add_protocol_test(iBus test_iBus_rx_full "IBUS_ENABLE_TELEMETRY=1;IBUS_ENABLE_STATS=1;IBUS_ENABLE_FRESHNESS_CHECK=1")
+    # RX full with 18 channels
+    add_protocol_test(iBus test_iBus_rx_18ch "IBUS_ENABLE_TELEMETRY=1;IBUS_ENABLE_STATS=1;IBUS_ENABLE_FRESHNESS_CHECK=1;IBUS_MAX_CHANNELS=18")
 
     # CRSF tests
     # CRSF size limits: out-of-range values must stop the build with the matching #error, the limits themselves must build

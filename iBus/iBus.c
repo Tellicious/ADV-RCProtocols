@@ -124,6 +124,13 @@ iBus_Status_t iBus_processFrame(iBus_t* iBus, const uint8_t* frame) {
         iBus->channels[ch] = (uint16_t)((uint16_t)frame[i] | (((uint16_t)frame[i + 1U] & 0x0FU) << 8U));
         i += 2U;
     }
+#if IBUS_MAX_CHANNELS > IBUS_SERVO_SLOTS
+    i = 3U;
+    for (uint8_t ch = IBUS_SERVO_SLOTS; ch < IBUS_MAX_CHANNELS; ch++) {
+        iBus->channels[ch] = (uint16_t)((((uint16_t)frame[i] & 0xF0U) >> 4U) | ((uint16_t)frame[i + 2U] & 0xF0U) | (((uint16_t)frame[i + 4U] & 0xF0U) << 4U));
+        i += 6U;
+    }
+#endif
 #if IBUS_ENABLE_FRESHNESS_CHECK
     /* freshness update for RC */
     iBus_updateTimestamp(iBus, IBUS_FRAME_TYPE_RC);
