@@ -174,6 +174,7 @@ typedef enum {
     CRSF_ERROR_LENGTH,            /** Received frame length error */
     CRSF_ERROR_TYPE_LENGTH,       /** Frame length invalid for type */
     CRSF_ERROR_ADDR,              /** Invalid address */
+    CRSF_ERROR_CHUNK,             /** Requested parameter-entry chunk does not exist */
 } CRSF_Status_t;
 
 /* Tracked packet classes -----------------------------------------------------*/
@@ -351,7 +352,8 @@ void CRSF_setTimestampCallback(CRSF_t* crsf, uint32_t (*get_ms)(void));
  * @param[in]       crsf: CRSF decoder
  * @param[in]       bus_addr: first header byte (bus address)
  * @param[in]       type: frame type to be encoded
- * @param[in]       values: optional number of values (for variable length payloads)
+ * @param[in]       values: optional number of values (for variable length payloads); for CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY,
+ *                  number of the chunk to send (0 for single-chunk entries). Parameter_chunks_remaining is set by the library.
  * @param[out]      frame: output buffer with full frame
  * @param[out]      frameLength: written frame length
  * 
@@ -369,6 +371,23 @@ CRSF_Status_t CRSF_buildFrame(CRSF_t* crsf, uint8_t bus_addr, CRSF_FrameType_t t
  * \return          CRSF_SUCCESS on success, error otherwise.
  */
 CRSF_Status_t CRSF_processFrame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameType_t* recType);
+
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+/**
+ * \brief           Parse a complete parameter entry (parent, type, name, value)
+ *
+ * \details         CRSF_processFrame() decodes only the chunk header of 0x2B frames and copies the entry data they
+ *                  carry to ParamSettingsEntry.chunk_data / chunk_len. A single-chunk entry is parsed from chunk_data,
+ *                  a multi-chunk entry from the chunk data of chunks 0..N collected by the application.
+ *
+ * \param[out]      entry: entry to fill (parent, type, name, payload)
+ * \param[in]       data: complete entry data
+ * \param[in]       length: number of bytes in data
+ *
+ * \return          CRSF_SUCCESS on success, error otherwise.
+ */
+CRSF_Status_t CRSF_parseParamEntry(CRSF_ParamSettingsEntry_t* entry, const uint8_t* data, uint8_t length);
+#endif
 
 #if CRSF_ENABLE_STATS
 /**

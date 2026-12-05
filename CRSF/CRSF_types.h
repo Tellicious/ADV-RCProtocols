@@ -928,8 +928,10 @@ typedef struct {
         uint8_t byte;
     } type;
 
-    char name[CRSF_MAX_PARAM_STRING_LENGTH]; // NULL-terminated string in input buffer
-    CRSF_ParamEntry_t payload;               // inner payload
+    char name[CRSF_MAX_PARAM_STRING_LENGTH];             // NULL-terminated string in input buffer
+    CRSF_ParamEntry_t payload;                           // inner payload
+    uint8_t chunk_len;                                   // entry data bytes carried by the last received 0x2B frame
+    uint8_t chunk_data[CRSF_MAX_PARAM_SETTINGS_PAYLOAD]; // entry data carried by the last received 0x2B frame (one chunk)
 } CRSF_ParamSettingsEntry_t;
 
 /**

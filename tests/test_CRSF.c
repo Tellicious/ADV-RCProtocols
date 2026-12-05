@@ -301,6 +301,17 @@ static inline uint8_t test_make_frame(uint8_t* out, uint8_t type, const uint8_t*
     return (uint8_t)(n + 4U);
 }
 
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+/* Process a single-chunk 0x2B frame and parse its entry, as the application does */
+static inline CRSF_Status_t test_process_entry_frame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameType_t* type) {
+    CRSF_Status_t status = CRSF_processFrame(crsf, frame, type);
+    if ((status == CRSF_SUCCESS) && (*type == CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY)) {
+        status = CRSF_parseParamEntry(&(crsf->ParamSettingsEntry), crsf->ParamSettingsEntry.chunk_data, crsf->ParamSettingsEntry.chunk_len);
+    }
+    return status;
+}
+#endif
+
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP || CRSF_ENABLE_COMMAND
 static uint8_t* put_cstr(uint8_t* p, const char* s) {
     while (*s) {
@@ -389,6 +400,10 @@ static void test_process_null_ptrs(void** state) {
     assert_true(CRSF_processFrame(NULL, frame, &frameType) == CRSF_ERROR_NULL_POINTER);
     assert_true(CRSF_processFrame(&crsf, NULL, &frameType) == CRSF_ERROR_NULL_POINTER);
     assert_true(CRSF_processFrame(&crsf, frame, NULL) == CRSF_ERROR_NULL_POINTER);
+#if CRSF_TEL_ENABLE_PARAMETER_GROUP
+    assert_true(CRSF_parseParamEntry(NULL, frame, 4) == CRSF_ERROR_NULL_POINTER);
+    assert_true(CRSF_parseParamEntry(&crsf.ParamSettingsEntry, NULL, 4) == CRSF_ERROR_NULL_POINTER);
+#endif
 }
 
 #if CRSF_ENABLE_ADDRESS_VALIDATION
@@ -565,7 +580,7 @@ static void test_valid_lengths(void** state) {
         memset(&frame[3], 0x00, frame[1] - 2U); /* fill payload */
         frame[frame[1] + 1U] = test_calc_checksum(frame + 2U, frame[1] - 1U, 0xD5U);
 
-        assert_true(CRSF_processFrame(&crsf, frame, &frameType) == CRSF_ERROR_TYPE_LENGTH);
+        assert_true(test_process_entry_frame(&crsf, frame, &frameType) == CRSF_ERROR_TYPE_LENGTH);
 
         /* Test valid frame length */
         frame[1] = frame_tests[ii].valid_payload_len + 2U; /* +1 for type +1 for CRC */
@@ -573,7 +588,7 @@ static void test_valid_lengths(void** state) {
         frame[frame[1] + 1U] = test_calc_checksum(&frame[2], frame[1] - 1, 0xD5U);
 
         /* This might fail due to content but should pass length validation */
-        assert_true(CRSF_processFrame(&crsf, frame, &frameType) != CRSF_ERROR_TYPE_LENGTH);
+        assert_true(test_process_entry_frame(&crsf, frame, &frameType) != CRSF_ERROR_TYPE_LENGTH);
     }
 }
 #endif
@@ -3297,14 +3312,14 @@ static void test_roundtrip_parameter_settings_entry(void** state) {
     assert_int_equal(frameLength, 40U + 3U + 1U);
 
     /* Test Process */
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_true(frameType == CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY);
 
     /* Check received frame */
     assert_true(rx.ParamSettingsEntry.dest_address == CRSF_ADDRESS_RADIO_TRANSMITTER);
     assert_true(rx.ParamSettingsEntry.origin_address == CRSF_ADDRESS_FLIGHT_CONTROLLER);
     assert_int_equal(rx.ParamSettingsEntry.Parameter_number, 0xAB);
-    assert_int_equal(rx.ParamSettingsEntry.Parameter_chunks_remaining, 5);
+    assert_int_equal(rx.ParamSettingsEntry.Parameter_chunks_remaining, 0); // set by the encoder
     assert_int_equal(rx.ParamSettingsEntry.parent, 0xFA);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_FLOAT);
     assert_int_equal(rx.ParamSettingsEntry.type.hidden, 0);
@@ -3326,6 +3341,37 @@ static void test_roundtrip_parameter_settings_entry(void** state) {
         mock_timestamp -= 10;
     }
 #endif
+
+    /* entry longer than one frame: sent in chunks, collected by the application and parsed */
+    CRSF_init(&tx);
+    CRSF_init(&rx);
+    tx.ParamSettingsEntry.dest_address = CRSF_ADDRESS_RADIO_TRANSMITTER;
+    tx.ParamSettingsEntry.origin_address = CRSF_ADDRESS_FLIGHT_CONTROLLER;
+    tx.ParamSettingsEntry.Parameter_number = 9;
+    tx.ParamSettingsEntry.type.v = CRSF_PARAM_FOLDER;
+    strcpy(tx.ParamSettingsEntry.name, "Folder with long nm");
+    tx.ParamSettingsEntry.payload.folder.childrenCnt = 40U;
+    for (uint8_t ii = 0; ii < 40U; ii++) {
+        tx.ParamSettingsEntry.payload.folder.children[ii] = (uint8_t)(ii + 10U);
+    }
+    uint8_t entry[128], entryLen = 0;
+    for (uint8_t chunk = 0; chunk < 2U; chunk++) {
+        assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, chunk, frame, &frameLength) == CRSF_SUCCESS);
+        assert_int_equal(frameLength, (chunk == 0U) ? CRSF_MAX_FRAME_LEN : (CRSF_STD_HDR_SIZE + 4U + 7U + CRSF_CRC_SIZE));
+        assert_int_equal(tx.ParamSettingsEntry.Parameter_chunks_remaining, 1U - chunk);
+        assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+        assert_int_equal(rx.ParamSettingsEntry.Parameter_number, 9);
+        assert_int_equal(rx.ParamSettingsEntry.Parameter_chunks_remaining, 1U - chunk);
+        memcpy(&entry[entryLen], rx.ParamSettingsEntry.chunk_data, rx.ParamSettingsEntry.chunk_len);
+        entryLen = (uint8_t)(entryLen + rx.ParamSettingsEntry.chunk_len);
+    }
+    assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 2, frame, &frameLength) == CRSF_ERROR_CHUNK);
+    assert_int_equal(entryLen, 63);
+    assert_true(CRSF_parseParamEntry(&rx.ParamSettingsEntry, entry, entryLen) == CRSF_SUCCESS);
+    assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_FOLDER);
+    assert_string_equal(rx.ParamSettingsEntry.name, "Folder with long nm");
+    assert_int_equal(rx.ParamSettingsEntry.payload.folder.childrenCnt, 40);
+    assert_memory_equal(rx.ParamSettingsEntry.payload.folder.children, tx.ParamSettingsEntry.payload.folder.children, 40U);
 }
 #endif
 
@@ -4132,7 +4178,7 @@ static void test_process_param_float(void** state) {
     }
 
     CRSF_FrameType_t frameType;
-    assert_true(CRSF_processFrame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(frameType, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_FLOAT);
     assert_string_equal(rx.ParamSettingsEntry.name, "F2");
@@ -4185,7 +4231,7 @@ static void test_roundtrip_param_float(void** state) {
     uint8_t frame[128], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(frameType, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY);
     assert_int_equal(rx.ParamSettingsEntry.payload.f.step, 5);
 
@@ -4197,6 +4243,24 @@ static void test_roundtrip_param_float(void** state) {
 #if CRSF_ENABLE_STATS
     CRSF_getStats(&rx, &stats1);
     assert_true(stats1.frames_total == (uint32_t)(stats0.frames_total + 1U));
+#endif
+
+#if CRSF_MAX_PARAM_STRING_LENGTH > 32
+    /* name too long to leave room for the FLOAT fields in one frame: two chunks */
+    memset(tx.ParamSettingsEntry.name, 'N', CRSF_MAX_PARAM_STRING_LENGTH - 1U);
+    tx.ParamSettingsEntry.name[CRSF_MAX_PARAM_STRING_LENGTH - 1U] = '\0';
+    uint8_t entry[128], entryLen = 0;
+    for (uint8_t chunk = 0; chunk < 2U; chunk++) {
+        assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, chunk, frame, &frameLength) == CRSF_SUCCESS);
+        assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+        assert_int_equal(rx.ParamSettingsEntry.Parameter_chunks_remaining, 1U - chunk);
+        memcpy(&entry[entryLen], rx.ParamSettingsEntry.chunk_data, rx.ParamSettingsEntry.chunk_len);
+        entryLen = (uint8_t)(entryLen + rx.ParamSettingsEntry.chunk_len);
+    }
+    assert_true(CRSF_parseParamEntry(&rx.ParamSettingsEntry, entry, entryLen) == CRSF_SUCCESS);
+    assert_string_equal(rx.ParamSettingsEntry.name, tx.ParamSettingsEntry.name);
+    assert_int_equal(rx.ParamSettingsEntry.payload.f.value, tx.ParamSettingsEntry.payload.f.value);
+    assert_string_equal(rx.ParamSettingsEntry.payload.f.units, tx.ParamSettingsEntry.payload.f.units);
 #endif
 }
 
@@ -4232,14 +4296,7 @@ static void test_param_float_errors(void** state) {
     /* FLOAT body needs 4 * 4 + 1 + 4 + 1(min unit NUL) = 21+ at least. Keep only 20 -> TYPE_LENGTH */
     set_declared_payload_length(frame, (uint8_t)(off_after_name + 20U), &frameLength);
 
-    assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
-
-#if CRSF_MAX_PARAM_STRING_LENGTH > 32
-    /* name too long to leave room for the FLOAT fields in one frame */
-    memset(tx.ParamSettingsEntry.name, 'N', CRSF_MAX_PARAM_STRING_LENGTH - 1U);
-    tx.ParamSettingsEntry.name[CRSF_MAX_PARAM_STRING_LENGTH - 1U] = '\0';
-    assert_int_equal(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength), CRSF_ERROR_TYPE_LENGTH);
-#endif
+    assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
 }
 
 /* ========================================================================== */
@@ -4317,7 +4374,7 @@ static void test_process_param_string(void** state) {
     }
 
     CRSF_FrameType_t frameType;
-    assert_true(CRSF_processFrame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_STRING);
     assert_string_equal(rx.ParamSettingsEntry.name, "Nm");
     assert_string_equal(rx.ParamSettingsEntry.payload.str.value, "World");
@@ -4357,7 +4414,7 @@ static void test_roundtrip_param_string(void** state) {
     uint8_t frame[128], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_string_equal(rx.ParamSettingsEntry.payload.str.value, "abc");
     assert_int_equal(rx.ParamSettingsEntry.payload.str.max_len, 8);
 
@@ -4395,7 +4452,7 @@ static void test_roundtrip_param_string_oversize(void** state) {
     uint8_t frame[128], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     /* value got truncated to MAX string */
     assert_true(strlen(rx.ParamSettingsEntry.payload.str.value) <= (CRSF_MAX_PARAM_STRING_LENGTH - 1U));
 }
@@ -4485,7 +4542,7 @@ static void test_process_param_textsel(void** state) {
     }
 
     CRSF_FrameType_t frameType;
-    assert_true(CRSF_processFrame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_TEXT_SELECTION);
     assert_string_equal(rx.ParamSettingsEntry.name, "Rates");
     assert_string_equal(rx.ParamSettingsEntry.payload.sel.options, "LO;HI");
@@ -4529,7 +4586,7 @@ static void test_roundtrip_param_textsel(void** state) {
     uint8_t frame[128], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.payload.sel.value, 1);
 
 #if CRSF_ENABLE_STATS
@@ -4566,7 +4623,7 @@ static void test_rountrip_param_textsel_oversize(void** state) {
     uint8_t frame[160], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     /* options truncated; optional data may have been omitted by encoder */
     assert_int_equal(rx.ParamSettingsEntry.payload.sel.value, 0);
 }
@@ -4595,12 +4652,12 @@ static void test_error_param_textsel(void** state) {
     uint8_t name_len = (uint8_t)(strlen(tx.ParamSettingsEntry.name) + 1U);
     uint8_t off_after_name = (uint8_t)(6U + name_len);
     set_declared_payload_length(frame, (uint8_t)(off_after_name + 1U), &frameLength); /* <2 */
-    assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+    assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
 
     /* options without the value byte */
     const uint8_t pl[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 3, 0, 0, CRSF_PARAM_TEXT_SELECTION, 'N', 0, 'a', ';', 'b', 0};
     (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, pl, sizeof(pl));
-    assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+    assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
 }
 
 /* ========================================================================== */
@@ -4673,7 +4730,7 @@ static void test_process_param_folder(void** state) {
     finalize_length_and_crc(goldenFrame, &p, &goldenLength);
 
     CRSF_FrameType_t frameType;
-    assert_true(CRSF_processFrame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_FOLDER);
     assert_string_equal(rx.ParamSettingsEntry.name, "Ff");
     assert_int_equal(rx.ParamSettingsEntry.payload.folder.childrenCnt, 2);
@@ -4708,7 +4765,7 @@ static void test_roundtrip_param_folder(void** state) {
     uint8_t frame[128], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.payload.folder.childrenCnt, 3);
 }
 
@@ -4737,7 +4794,7 @@ static void test_error_param_folder(void** state) {
 
     /* shorten by 1 to remove trailing 0xFF */
     set_declared_payload_length(frame, (uint8_t)((frame[1] - 1U) - 3U), &frameLength);
-    assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+    assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
 
     /* encoder: more children than the folder struct holds */
     tx.ParamSettingsEntry.payload.folder.childrenCnt = 200U;
@@ -4755,6 +4812,14 @@ static void test_error_param_folder(void** state) {
     for (uint8_t ii = CRSF_MAX_FRAME_LEN; ii < sizeof(frame); ii++) {
         assert_int_equal(frame[ii], 0xA5);
     }
+
+    /* reassembled entry with more children than the folder struct holds */
+    uint8_t entry[2U + 2U + 60U + 1U] = {0, CRSF_PARAM_FOLDER, 'F', 0};
+    for (uint8_t ii = 0; ii < 60U; ii++) {
+        entry[4U + ii] = (uint8_t)(ii + 1U);
+    }
+    entry[sizeof(entry) - 1U] = 0xFF;
+    assert_int_equal(CRSF_parseParamEntry(&tx.ParamSettingsEntry, entry, sizeof(entry)), CRSF_ERROR_TYPE_LENGTH);
 }
 
 /* ========================================================================== */
@@ -4823,7 +4888,7 @@ static void test_process_param_info(void** state) {
     }
 
     CRSF_FrameType_t frameType;
-    assert_true(CRSF_processFrame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_INFO);
     assert_string_equal(rx.ParamSettingsEntry.name, "I");
     assert_string_equal(rx.ParamSettingsEntry.payload.info.text, "ok");
@@ -4837,7 +4902,7 @@ static void test_process_param_info(void** state) {
     /* empty info string */
     const uint8_t emptyInfo[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 5, 0, 0, CRSF_PARAM_INFO, 'N', 0, 0};
     (void)test_make_frame(goldenFrame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, emptyInfo, sizeof(emptyInfo));
-    assert_true(CRSF_processFrame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
     assert_string_equal(rx.ParamSettingsEntry.payload.info.text, "");
 }
 
@@ -4866,7 +4931,7 @@ static void test_roundtrip_param_info(void** state) {
     uint8_t frame[128], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_string_equal(rx.ParamSettingsEntry.payload.info.text, "hello");
 
 #if CRSF_ENABLE_FRESHNESS_CHECK
@@ -4902,7 +4967,7 @@ static void test_roundtrip_param_info_oversize(void** state) {
     uint8_t frame[160], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_true(strlen(rx.ParamSettingsEntry.payload.info.text) <= (CRSF_MAX_PARAM_STRING_LENGTH - 1U));
 }
 
@@ -4926,7 +4991,7 @@ static void test_error_param_info(void** state) {
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
     /* drop 2 bytes */
     set_declared_payload_length(frame, (uint8_t)((frame[1] - 1U) - 2U), &frameLength);
-    assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+    assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
 }
 
 /* ========================================================================== */
@@ -5001,7 +5066,7 @@ static void test_process_param_command(void** state) {
     }
 
     CRSF_FrameType_t frameType;
-    assert_true(CRSF_processFrame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, goldenFrame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_COMMAND);
     assert_string_equal(rx.ParamSettingsEntry.name, "C");
     assert_int_equal(rx.ParamSettingsEntry.payload.cmd.status, READY);
@@ -5042,7 +5107,7 @@ static void test_roundtrip_param_command(void** state) {
     uint8_t frame[128], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
 
 #if CRSF_ENABLE_STATS
     CRSF_getStats(&rx, &stats1);
@@ -5074,7 +5139,7 @@ static void test_roundtrip_param_command_oversize(void** state) {
     uint8_t frame[160], frameLength = 0;
     CRSF_FrameType_t frameType;
     assert_true(CRSF_buildFrame(&tx, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, 0, frame, &frameLength) == CRSF_SUCCESS);
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_true(strlen(rx.ParamSettingsEntry.payload.cmd.info) <= (CRSF_MAX_PARAM_STRING_LENGTH - 1U));
 }
 
@@ -5101,7 +5166,7 @@ static void test_error_param_command(void** state) {
     uint8_t name_len = (uint8_t)(strlen(tx.ParamSettingsEntry.name) + 1U);
     uint8_t off_after_name = (uint8_t)(6U + name_len);
     set_declared_payload_length(frame, (uint8_t)(off_after_name + 1U), &frameLength); /* only 1 byte after name */
-    assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+    assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
 }
 
 /* ========================================================================== */
@@ -5136,14 +5201,14 @@ static void test_process_param_out_of_range(void** state) {
 
     const uint8_t withName[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 42, 0, 0, CRSF_PARAM_OUT_OF_RANGE, 0};
     (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, withName, sizeof(withName));
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_int_equal(rx.ParamSettingsEntry.Parameter_number, 42);
     assert_int_equal(rx.ParamSettingsEntry.type.v, CRSF_PARAM_OUT_OF_RANGE);
 
     /* the name may be missing too */
     const uint8_t noName[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 43, 0, 0, CRSF_PARAM_OUT_OF_RANGE};
     (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, noName, sizeof(noName));
-    assert_true(CRSF_processFrame(&rx, frame, &frameType) == CRSF_SUCCESS);
+    assert_true(test_process_entry_frame(&rx, frame, &frameType) == CRSF_SUCCESS);
     assert_string_equal(rx.ParamSettingsEntry.name, "");
 }
 #endif
@@ -5197,7 +5262,7 @@ static void test_param_entry_general_errors(void** state) {
             frame[frame[1] + 1U] = test_calc_checksum(frame + 2U, Ltp, 0xD5U);
         }
 
-        assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_INVALID_FRAME);
+        assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_INVALID_FRAME);
     }
 
     /* Top - level decode guard: length < 1 after name -> TYPE_LENGTH(use INT8 zero - payload type) */
@@ -5219,7 +5284,7 @@ static void test_param_entry_general_errors(void** state) {
         uint8_t name_len = (uint8_t)(strlen(tx.ParamSettingsEntry.name) + 1U);
         uint8_t off_after_name = (uint8_t)(6U + name_len);
         set_declared_payload_length(frame, (uint8_t)(off_after_name), &frameLength);
-        assert_int_equal(CRSF_processFrame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+        assert_int_equal(test_process_entry_frame(&tx, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
     }
     /* unterminated name filling the whole frame */
     {
@@ -5236,7 +5301,7 @@ static void test_param_entry_general_errors(void** state) {
         pl[5] = CRSF_PARAM_FOLDER; /* type */
         CRSF_init(&crsf);
         (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, pl, sizeof(pl));
-        assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+        assert_int_equal(test_process_entry_frame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
     }
     /* shortest accepted frame: no room for parent and type */
     {
@@ -5246,7 +5311,7 @@ static void test_param_entry_general_errors(void** state) {
         const uint8_t pl[] = {CRSF_ADDRESS_RADIO_TRANSMITTER, CRSF_ADDRESS_CRSF_TRANSMITTER, 3, 0, 0};
         CRSF_init(&crsf);
         (void)test_make_frame(frame, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, pl, sizeof(pl));
-        assert_int_equal(CRSF_processFrame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
+        assert_int_equal(test_process_entry_frame(&crsf, frame, &frameType), CRSF_ERROR_TYPE_LENGTH);
     }
 }
 
