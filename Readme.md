@@ -61,7 +61,7 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | `IBUS_ENABLE_STATS`           | Bool         | `1`,`0`               | `0`                                       | Enable protocol statistics                 |
 | `IBUS_ENABLE_FRESHNESS_CHECK` | Bool         | `1`,`0`               | `0`                                       | Enable packet freshness                    |
 | `IBUS_TEL_MAX_SENSORS`        | Unsigned Int | 1..16                 | `16`                                      | Max number of sensors managed              |
-| `IBUS_MAX_CHANNELS`           | Unsigned Int | 1..14                 | `14`                                      | Max number of channels parsed              |
+| `IBUS_MAX_CHANNELS`           | Unsigned Int | 1..18                 | `14`                                      | Max number of channels parsed (15-18 with 18-channel AFHDS 2A firmware) |
 
 ### CRSF:
 | Parameter                            | Type   | Options/Values        | Default Value                                       | Description                                                              |
@@ -75,6 +75,7 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 | `CRSF_TEL_ENABLE_GPS`                | Bool   | `1`,`0`               | `1`                                                 | Enable GPS frame encoding / decoding                                     |
 | `CRSF_TEL_ENABLE_GPS_TIME`           | Bool   | `1`,`0`               | `1`                                                 | Enable GPS Time frame encoding / decoding                                |
 | `CRSF_TEL_ENABLE_GPS_EXTENDED`       | Bool   | `1`,`0`               | `1`                                                 | Enable GPS Extended frame encoding / decoding                            |
+| `CRSF_TEL_ENABLE_GPS_HOME`           | Bool   | `1`,`0`               | `1`                                                 | Enable GPS Home frame encoding / decoding                                |
 | `CRSF_TEL_ENABLE_VARIO`              | Bool   | `1`,`0`               | `1`                                                 | Enable Vario frame encoding / decoding                                   |
 | `CRSF_TEL_ENABLE_BATTERY_SENSOR`     | Bool   | `1`,`0`               | `1`                                                 | Enable Battery frame encoding / decoding                                 |
 | `CRSF_TEL_ENABLE_BAROALT_VSPEED`     | Bool   | `1`,`0`               | `1`                                                 | Enable Baro Altitude and Vertical Speed frame encoding / decoding        |
@@ -107,7 +108,7 @@ Configuration options passed via `RCProtocols_COMPILE_DEFS` CMake variable
 - ***PWM:*** each pulse is measured from its rising edge to the following falling edge, modulo the timer period (`timerAutoReload + 1`); a falling edge without a preceding rising edge is ignored. `PWM_processPacket` returns `PWM_ERROR` for a channel index `>= PWM_MAX_CHANNELS`.
 - ***PPM:*** a sync gap completes a frame with fewer channels than `PPM_MAX_CHANNELS`, never an empty one.
 - ***SymaX:*** the TX address is built from the MCU unique ID read at `SYMAX_UID_ADDRESS`; set it for MCU families other than STM32F1.
-- ***iBus:*** sensor IDs and units follow the FlySky table used by FlySky/EdgeTX/OpenTX radios. `IBUS_MEAS_TYPE_PRES`, `GPS_LAT`, `GPS_LON`, `GPS_ALT`, `ALT` and `ALT_MAX` are 4-byte sensors. `HOME_DIST`, `GPS_HEADING` and `FLIGHT_MODE` are aliases of `DIST`, `COG` and `MODE`; `HOME_DIR` and `RSSI` are custom IDs that radios show as raw values. Channel slots are decoded as 12-bit values.
+- ***iBus:*** sensor IDs and units follow the FlySky table used by FlySky/EdgeTX/OpenTX radios. `IBUS_MEAS_TYPE_PRES`, `GPS_LAT`, `GPS_LON`, `GPS_ALT`, `ALT` and `ALT_MAX` are 4-byte sensors. `HOME_DIST`, `GPS_HEADING` and `FLIGHT_MODE` are aliases of `DIST`, `COG` and `MODE`; `HOME_DIR` and `RSSI` are custom IDs that radios show as raw values. The compound GPS sensor (0xFD) is not supported: register `GPS_STATUS`, `GPS_LAT`, `GPS_LON` and `GPS_ALT`. Channel slots are decoded as 12-bit values.
 - ***CRSF:*** the VTX pit-mode bits, the OSD buttons byte and the parameter type/hidden byte are C bitfields; on big-endian targets they are declared in reverse order (`CRSF_BITFIELDS_MSB_FIRST`). RC channel values outside 880..2159 us are clamped to the 11-bit range when encoding.
 
 ## Usage Example
@@ -210,6 +211,43 @@ utilsStatus_t RC_readHW(RC_t* RC) {
 ```
 
 
+#### CRSF parameter entries (0x2B) and chunks
+Entries longer than 56 bytes are split into chunks. The library encodes and decodes single chunks; requesting, collecting and timing out chunks is left to the application.
+
+Device side (answering a 0x2C read request): `values` is the requested chunk number, `Parameter_chunks_remaining` is set by the library.
+```cpp
+CRSF_FrameType_t type;
+if ((CRSF_processFrame(&_CRSF, rxFrame, &type) == CRSF_SUCCESS) && (type == CRSF_FRAMETYPE_PARAMETER_READ)) {
+    fillEntry(&_CRSF.ParamSettingsEntry, _CRSF.ParamRead.Parameter_number); // addresses, number, parent, type, name, payload
+    uint8_t txFrame[CRSF_MAX_FRAME_LEN], txLen;
+    if (CRSF_buildFrame(&_CRSF, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY, _CRSF.ParamRead.Parameter_chunk_number, txFrame, &txLen) == CRSF_SUCCESS) {
+        sendFrame(txFrame, txLen); // CRSF_ERROR_CHUNK if the requested chunk does not exist
+    }
+}
+```
+
+Host side (reading a parameter): `CRSF_processFrame` decodes the chunk header and copies the chunk data to `ParamSettingsEntry.chunk_data` / `chunk_len`; the complete entry is parsed with `CRSF_parseParamEntry`.
+```cpp
+static uint8_t entry[255], entryLen, chunk; // chunk = number requested with the last 0x2C
+CRSF_FrameType_t type;
+if ((CRSF_processFrame(&_CRSF, rxFrame, &type) == CRSF_SUCCESS) && (type == CRSF_FRAMETYPE_PARAMETER_SETTINGS_ENTRY)) {
+    CRSF_ParamSettingsEntry_t* e = &_CRSF.ParamSettingsEntry;
+    if (chunk == 0U) {
+        entryLen = 0U;
+    }
+    if ((sizeof(entry) - entryLen) >= e->chunk_len) {
+        memcpy(&entry[entryLen], e->chunk_data, e->chunk_len);
+        entryLen += e->chunk_len;
+    }
+    if (e->Parameter_chunks_remaining > 0U) {
+        requestParameter(e->Parameter_number, ++chunk); // next 0x2C
+    } else {
+        chunk = 0U;
+        CRSF_parseParamEntry(e, entry, entryLen); // fills parent, type, name and payload
+    }
+}
+```
+
 ## Tests coverage:
 | Object | Coverage |
 | ------ | -------: |
@@ -217,4 +255,4 @@ utilsStatus_t RC_readHW(RC_t* RC) {
 | PPM    |     100% |
 | SymaX  |     100% |
 | iBus   |     100% |
-| CRSF   |    99.9% |
+| CRSF   |     100% |
