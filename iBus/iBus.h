@@ -144,8 +144,7 @@ typedef enum {
     /* Custom IDs: not assigned in the de-facto table, radios show them as raw "S88" / "S89" values */
     IBUS_MEAS_TYPE_HOME_DIR = 0x88, /** home direction, degrees (custom) */
     IBUS_MEAS_TYPE_RSSI = 0x89,     /** RSSI, application-defined unit (custom) */
-    IBUS_MEAS_TYPE_GALT = 0xF9,     /** FlySky-native altitude, meters (signed, 2 bytes) */
-    IBUS_MEAS_TYPE_GPS = 0xFD       /** compound GPS frame, multiple fields */
+    IBUS_MEAS_TYPE_GALT = 0xF9      /** FlySky-native altitude, meters (signed, 2 bytes) */
 } iBus_SensorType_t;
 
 #pragma pack(push, 1)

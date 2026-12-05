@@ -318,7 +318,7 @@ static void test_register_sensor_max_limit(void** state) {
     }
 
     // Try to register one more (should fail)
-    iBus_Status_t result = iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_GPS);
+    iBus_Status_t result = iBus_registerSensor(&ibus, IBUS_MEAS_TYPE_GPS_ALT);
     assert_int_equal(result, IBUS_ERROR_BUFFER_OVERFLOW);     // Should fail, max reached
     assert_int_equal(ibus.sensorCount, IBUS_TEL_MAX_SENSORS); // Should still be max
 }
