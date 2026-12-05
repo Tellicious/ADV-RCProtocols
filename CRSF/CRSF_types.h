@@ -117,6 +117,7 @@ extern "C" {
 #define CRSF_WIRE_SIZE_GPS                      15U
 #define CRSF_WIRE_SIZE_GPS_TIME                 9U
 #define CRSF_WIRE_SIZE_GPS_EXTENDED             20U
+#define CRSF_WIRE_SIZE_GPS_HOME                 10U
 #define CRSF_WIRE_SIZE_VARIO                    2U
 #define CRSF_WIRE_SIZE_BATTERY_SENSOR           8U /* uint24 capacity on wire (sizeof struct = 9) */
 #define CRSF_WIRE_SIZE_BAROALT_VSPEED           3U /* packed representation (sizeof struct = 6) */
@@ -225,6 +226,7 @@ typedef enum {
     CRSF_FRAMETYPE_MAVLINK_FC = 0x1F,
     CRSF_FRAMETYPE_FLIGHT_MODE = 0x21,
     CRSF_FRAMETYPE_ESP_NOW_MESSAGES = 0X22,
+    CRSF_FRAMETYPE_GPS_HOME = 0x23,
     CRSF_FRAMETYPE_RESERVED = 0X27, //Reserved
 
     /* Extended header frames (TBS) 0x28-0x96 */
@@ -777,6 +779,18 @@ typedef struct {
 } CRSF_ESPNowMessages_t;
 
 _Static_assert(sizeof(CRSF_ESPNowMessages_t) == CRSF_WIRE_SIZE_ESP_NOW_MESSAGES, "CRSF_ESPNowMessages_t wire size mismatch");
+
+/**
+ * CRSF_FRAMETYPE_GPS_HOME payload
+ */
+typedef struct {
+    int32_t latitude;  // degree / 10`000`000
+    int32_t longitude; // degree / 10`000`000
+    uint16_t altitude; // meter - 1000m offset
+} CRSF_GPS_Home_t;
+
+_Static_assert(sizeof(CRSF_GPS_Home_t) == CRSF_WIRE_SIZE_GPS_HOME, "CRSF_GPS_Home_t wire size mismatch");
+
 
 /**
  * CRSF_FRAMETYPE_DEVICE_PING payload

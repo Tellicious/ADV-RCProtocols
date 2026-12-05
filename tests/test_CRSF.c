@@ -66,6 +66,18 @@ const uint8_t test_gps_packet[] = {
     0xD9                                      // CRC
 };
 
+/* 0x23 GPS Home
+ * lat = 45.463681°  ->  454636810 (int32, deg * 1e7, BE) → 0x1B19350A
+ * lon = 9.188171°   ->   91881710 (int32, deg * 1e7, BE) → 0x057A00EE
+ * alt = 250 m       ->       1250 (uint16, meters + 1000, BE) → 0x04E2
+ */
+const uint8_t test_gps_home_packet[] = {
+    0xC8, 0x0C, 0x23, 0x1B, 0x19, 0x35, 0x0A, // lat
+    0x05, 0x7A, 0x00, 0xEE,                   // lon
+    0x04, 0xE2,                               // altitude
+    0x33                                      // CRC
+};
+
 /* 0x07 Variometer
  * v_speed = +20.12 m / s -> 2012 (int16, cm / s, BE) → 0x07DC
  */
@@ -2902,6 +2914,45 @@ static void test_roundtrip_esp_now_messages(void** state) {
         mock_timestamp -= 10;
     }
 #endif
+}
+#endif
+
+/* ---------------------------------------------------------------------------
+ * 0x23 GPS_HOME
+ * ------------------------------------------------------------------------- */
+#if CRSF_TEL_ENABLE_GPS_HOME && defined(CRSF_CONFIG_RX)
+static void test_build_gps_home(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    uint8_t frameLength = 0;
+    CRSF_init(&crsf);
+    crsf.GPS_Home.latitude = 454636810; // 45.463681° * 1e7
+    crsf.GPS_Home.longitude = 91881710; //  9.188171° * 1e7
+    crsf.GPS_Home.altitude = 1250;      // meters + 1000
+    assert_true(CRSF_buildFrame(&crsf, CRSF_ADDRESS_FLIGHT_CONTROLLER, CRSF_FRAMETYPE_GPS_HOME, 0, frame, &frameLength) == CRSF_SUCCESS);
+    assert_int_equal(frameLength, sizeof(test_gps_home_packet));
+    for (uint8_t ii = 0; ii < frameLength; ii++) {
+        assert_int_equal(frame[ii], test_gps_home_packet[ii]);
+    }
+}
+#endif
+#if CRSF_TEL_ENABLE_GPS_HOME && defined(CRSF_CONFIG_TX)
+static void test_process_gps_home(void** state) {
+    (void)state;
+    CRSF_t crsf;
+    CRSF_FrameType_t frameType;
+    CRSF_init(&crsf);
+    assert_true(CRSF_processFrame(&crsf, test_gps_home_packet, &frameType) == CRSF_SUCCESS);
+    assert_true(frameType == CRSF_FRAMETYPE_GPS_HOME);
+    assert_int_equal(crsf.GPS_Home.latitude, 454636810);
+    assert_int_equal(crsf.GPS_Home.longitude, 91881710);
+    assert_int_equal(crsf.GPS_Home.altitude, 1250);
+
+    /* too short */
+    uint8_t frame[CRSF_MAX_FRAME_LEN];
+    (void)test_make_frame(frame, CRSF_FRAMETYPE_GPS_HOME, &test_gps_home_packet[CRSF_STD_HDR_SIZE], CRSF_WIRE_SIZE_GPS_HOME - 1U);
+    assert_true(CRSF_processFrame(&crsf, frame, &frameType) == CRSF_ERROR_TYPE_LENGTH);
 }
 #endif
 
@@ -7282,6 +7333,13 @@ int main(void) {
     /* 0x22 ESP_NOW_MESSAGES */
 #if defined(CRSF_CONFIG_TX) && defined(CRSF_CONFIG_RX) && CRSF_TEL_ENABLE_ESP_NOW_MESSAGES
         cmocka_unit_test(test_roundtrip_esp_now_messages),
+#endif
+    /* 0x23 GPS_HOME */
+#if CRSF_TEL_ENABLE_GPS_HOME && defined(CRSF_CONFIG_RX)
+        cmocka_unit_test(test_build_gps_home),
+#endif
+#if CRSF_TEL_ENABLE_GPS_HOME && defined(CRSF_CONFIG_TX)
+        cmocka_unit_test(test_process_gps_home),
 #endif
     /* 0x28 DEVICE_PING */
 #if CRSF_TEL_ENABLE_PARAMETER_GROUP

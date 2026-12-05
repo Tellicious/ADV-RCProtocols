@@ -84,6 +84,10 @@ extern "C" {
 #ifndef CRSF_TEL_ENABLE_GPS_EXTENDED
 #define CRSF_TEL_ENABLE_GPS_EXTENDED 1
 #endif
+
+#ifndef CRSF_TEL_ENABLE_GPS_HOME
+#define CRSF_TEL_ENABLE_GPS_HOME 1
+#endif
 #ifndef CRSF_TEL_ENABLE_VARIO
 #define CRSF_TEL_ENABLE_VARIO 1
 #endif
@@ -178,6 +182,7 @@ typedef enum {
 #define CRSF_TRK_FRAMETYPE_GPS                      0
 #define CRSF_TRK_FRAMETYPE_GPS_TIME                 1
 #define CRSF_TRK_FRAMETYPE_GPS_EXTENDED             2
+#define CRSF_TRK_FRAMETYPE_GPS_HOME                 0xFF
 #define CRSF_TRK_FRAMETYPE_VARIO                    3
 #define CRSF_TRK_FRAMETYPE_BATTERY_SENSOR           4
 #define CRSF_TRK_FRAMETYPE_BAROALT_VSPEED           5
@@ -228,6 +233,9 @@ typedef struct {
 #endif
 #if CRSF_TEL_ENABLE_GPS_EXTENDED
     CRSF_GPS_Ext_t GPS_Ext;
+#endif
+#if CRSF_TEL_ENABLE_GPS_HOME
+    CRSF_GPS_Home_t GPS_Home;
 #endif
 #if CRSF_TEL_ENABLE_VARIO
     CRSF_Vario_t Vario;

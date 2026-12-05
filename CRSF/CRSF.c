@@ -210,6 +210,15 @@ CRSF_Status_t CRSF_buildFrame(CRSF_t* crsf, uint8_t bus_addr, CRSF_FrameType_t t
 
 #endif
 
+#if CRSF_TEL_ENABLE_GPS_HOME && defined(CRSF_CONFIG_RX)
+        case CRSF_FRAMETYPE_GPS_HOME:
+            off += CRSF_packBE32(&payload[off], crsf->GPS_Home.latitude);
+            off += CRSF_packBE32(&payload[off], crsf->GPS_Home.longitude);
+            (void)CRSF_packBE16(&payload[off], crsf->GPS_Home.altitude);
+            UPDATE_LENGTH(GPS_Home);
+            break;
+#endif
+
 #if CRSF_TEL_ENABLE_VARIO && defined(CRSF_CONFIG_RX)
         case CRSF_FRAMETYPE_VARIO:
             (void)CRSF_packBE16(payload, crsf->Vario.v_speed);
@@ -625,6 +634,15 @@ CRSF_Status_t CRSF_processFrame(CRSF_t* crsf, const uint8_t* frame, CRSF_FrameTy
             break;
 #endif
 
+#if CRSF_TEL_ENABLE_GPS_HOME && defined(CRSF_CONFIG_TX)
+        case CRSF_FRAMETYPE_GPS_HOME:
+            off += CRSF_unpackBE32(&payload[off], &(crsf->GPS_Home.latitude));
+            off += CRSF_unpackBE32(&payload[off], &(crsf->GPS_Home.longitude));
+            (void)CRSF_unpackBE16(&payload[off], &(crsf->GPS_Home.altitude));
+            UPDATE_FRESHNESS(GPS_HOME);
+            break;
+#endif
+
 #if CRSF_TEL_ENABLE_VARIO && defined(CRSF_CONFIG_TX)
         case CRSF_FRAMETYPE_VARIO:
             (void)CRSF_unpackBE16(&payload[off], &(crsf->Vario.v_speed));
@@ -955,6 +973,9 @@ static uint8_t CRSF_validateFrameLength(CRSF_FrameType_t type, uint8_t payloadLe
 #endif
 #if CRSF_TEL_ENABLE_GPS_EXTENDED && defined(CRSF_CONFIG_TX)
         case CRSF_FRAMETYPE_GPS_EXTENDED: return (payloadLength >= CRSF_WIRE_SIZE_GPS_EXTENDED);
+#endif
+#if CRSF_TEL_ENABLE_GPS_HOME && defined(CRSF_CONFIG_TX)
+        case CRSF_FRAMETYPE_GPS_HOME: return (payloadLength >= CRSF_WIRE_SIZE_GPS_HOME);
 #endif
 #if CRSF_TEL_ENABLE_VARIO && defined(CRSF_CONFIG_TX)
         case CRSF_FRAMETYPE_VARIO: return (payloadLength >= CRSF_WIRE_SIZE_VARIO);
