@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.1.0
+
+**Improvements:**
+- Improved SymaX MISRA compliance
+
 ## v2.0.0
 
 **Breaking changes:**
