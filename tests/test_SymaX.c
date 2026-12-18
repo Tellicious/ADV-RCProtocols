@@ -132,7 +132,7 @@ static void test_init_defaults_and_clear(void** state) {
 
     // Verify bind channels are set
     uint8_t expected_channels[] = {0x4B, 0x30, 0x40, 0x20};
-    for (int i = 0; i < 4; i++) {
+    for (uint8_t i = 0U; i < 4; i++) {
         assert_int_equal(st.link.rf_channels[i], expected_channels[i]);
     }
 
@@ -311,7 +311,7 @@ static void test_calc_rc_channels_range_0_to_0x0F(void** state) {
         SymaX_buildPacket(&st, packet);
 
         uint8_t expected_base[] = {0x0a, 0x1A, 0x2a, 0x3A};
-        for (int i = 0; i < 4; i++) {
+        for (uint8_t i = 0U; i < 4; i++) {
             assert_int_equal(st.link.rf_channels[i], expected_base[i] + addr);
         }
     }
@@ -332,7 +332,7 @@ static void test_calc_rc_channels_special_case_address_6(void** state) {
 
     // Should use 7 instead of 6
     uint8_t expected_base[] = {0x0a, 0x1A, 0x2a, 0x3A};
-    for (int i = 0; i < 4; i++) {
+    for (uint8_t i = 0U; i < 4; i++) {
         assert_int_equal(st.link.rf_channels[i], expected_base[i] + 7);
     }
 }
@@ -356,7 +356,7 @@ static void test_calc_rc_channels_range_0x10_to_0x17(void** state) {
         SymaX_buildPacket(&st, packet);
 
         uint8_t expected_base[] = {0x2a, 0x0A, 0x42, 0x22};
-        for (int i = 0; i < 4; i++) {
+        for (uint8_t i = 0U; i < 4; i++) {
             assert_int_equal(st.link.rf_channels[i], expected_base[i] + (addr & 0x07));
         }
     }
@@ -400,7 +400,7 @@ static void test_calc_rc_channels_range_0x18_to_0x1D(void** state) {
         SymaX_buildPacket(&st, packet);
 
         uint8_t expected_base[] = {0x1a, 0x3A, 0x12, 0x32};
-        for (int i = 0; i < 4; i++) {
+        for (uint8_t i = 0U; i < 4; i++) {
             assert_int_equal(st.link.rf_channels[i], expected_base[i] + (addr & 0x07));
         }
     }
@@ -481,7 +481,7 @@ static void test_buildPacket_prebind_phase(void** state) {
     // Verify channel not hopping during PREBIND phase
     uint8_t initial_channel = SymaX_getCurrentChannel(&st);
 
-    for (int i = 0; i < SYMAX_PREBIND_PACKETS - 2; i++) {
+    for (uint16_t i = 0U; i < SYMAX_PREBIND_PACKETS - 2U; i++) {
         SymaX_buildPacket(&st, packet);
         assert_int_equal(SymaX_getCurrentChannel(&st), initial_channel); // Should stay same
     }
@@ -495,7 +495,7 @@ static void test_buildPacket_prebind_to_bind_transition(void** state) {
     uint8_t packet[SYMAX_PACKET_SIZE];
 
     // Send SYMAX_PREBIND_PACKETS - 1
-    for (int i = 0; i < SYMAX_PREBIND_PACKETS - 1; i++) {
+    for (uint16_t i = 0U; i < SYMAX_PREBIND_PACKETS - 1U; i++) {
         assert_int_equal(SymaX_buildPacket(&st, packet), SYMAX_WAIT);
         assert_int_equal(st.link.phase, SYMAX_PREBIND);
     }
@@ -582,7 +582,7 @@ static void test_buildPacket_bind_to_data_transition(void** state) {
     uint8_t packet[SYMAX_PACKET_SIZE];
 
     // Send exactly SYMAX_BIND_PACKETS
-    for (int i = 0; i < SYMAX_BIND_PACKETS - 1; i++) {
+    for (uint16_t i = 0U; i < SYMAX_BIND_PACKETS - 1; i++) {
         assert_int_equal(SymaX_buildPacket(&st, packet), SYMAX_WAIT);
         assert_int_equal(st.link.phase, SYMAX_BIND_IN_PROGRESS);
     }
@@ -771,7 +771,7 @@ static void test_buildPacket_frequency_hopping(void** state) {
     uint8_t initial_channel = SymaX_getCurrentChannel(&st);
 
     // Send packets and verify hopping
-    for (int i = 0; i < SYMAX_HOP_DATA_RATE - 1; i++) {
+    for (uint8_t i = 0U; i < SYMAX_HOP_DATA_RATE - 1; i++) {
         SymaX_buildPacket(&st, packet);
         assert_int_equal(SymaX_getCurrentChannel(&st), initial_channel); // Should stay same
     }
@@ -1242,7 +1242,7 @@ static void test_processPacket_frequency_hopping(void** state) {
     uint8_t initial_channel = SymaX_getCurrentChannel(&st);
 
     // Send packets and verify hopping
-    for (int i = 0; i < SYMAX_HOP_DATA_RATE - 1; i++) {
+    for (uint8_t i = 0U; i < SYMAX_HOP_DATA_RATE - 1; i++) {
         SymaX_processPacket(&st, data_packet);
         assert_int_equal(SymaX_getCurrentChannel(&st), initial_channel); // Should stay same
     }
@@ -1440,7 +1440,7 @@ static void test_stats_bind_packet_counting(void** state) {
 
     // Build bind packets (TX side stats)
     uint8_t packet[SYMAX_PACKET_SIZE];
-    for (int i = 0; i < 5; i++) {
+    for (uint8_t i = 0U; i < 5; i++) {
         SymaX_buildPacket(&st, packet);
     }
 
@@ -1459,7 +1459,7 @@ static void test_stats_data_packet_counting(void** state) {
 
     // Build data packets (TX side stats)
     uint8_t packet[SYMAX_PACKET_SIZE];
-    for (int i = 0; i < 10; i++) {
+    for (uint8_t i = 0U; i < 10; i++) {
         SymaX_buildPacket(&st, packet);
     }
 
@@ -1481,7 +1481,7 @@ static void test_stats_checksum_failure_counting(void** state) {
     // Create packets with bad checksums
     uint8_t bad_packet[SYMAX_PACKET_SIZE] = {0};
 
-    for (int i = 0; i < 3; i++) {
+    for (uint8_t i = 0U; i < 3; i++) {
         SymaX_processPacket(&st, bad_packet);
     }
 
@@ -1507,7 +1507,7 @@ static void test_stats_mixed_operations(void** state) {
     create_bind_packet(bind_packet, test_address);
     st.link.phase = SYMAX_BIND_IN_PROGRESS;
 
-    for (int i = 0; i < 2; i++) {
+    for (uint8_t i = 0U; i < 2; i++) {
         SymaX_processPacket(&st, bind_packet);
     }
 
@@ -1516,7 +1516,7 @@ static void test_stats_mixed_operations(void** state) {
     create_data_packet(data_packet, 0, 0, 0, 0);
     st.link.phase = SYMAX_DATA;
 
-    for (int i = 0; i < 5; i++) {
+    for (uint8_t i = 0U; i < 5; i++) {
         SymaX_processPacket(&st, data_packet);
     }
 
@@ -1524,7 +1524,7 @@ static void test_stats_mixed_operations(void** state) {
     uint8_t bad_packet[SYMAX_PACKET_SIZE] = {0};
     bad_packet[9] = 0x00; // Wrong checksum
 
-    for (int i = 0; i < 3; i++) {
+    for (uint8_t i = 0U; i < 3; i++) {
         SymaX_processPacket(&st, bad_packet);
     }
 
@@ -1557,7 +1557,7 @@ static void test_sustained_corruption_resilience(void** state) {
     // Test processing many corrupted packets doesn't crash or corrupt state
     uint8_t bad_packet[SYMAX_PACKET_SIZE] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
 
-    for (int i = 0; i < 1000; i++) {
+    for (uint16_t i = 0U; i < 1000; i++) {
         SymaX_processPacket(&st, bad_packet);
         bad_packet[0] = (bad_packet[0] + 1) & 0xFF; // Vary the corruption
     }
@@ -1633,7 +1633,7 @@ static void test_channel_wraparound(void** state) {
     uint8_t last_channel = SymaX_getCurrentChannel(&st);
 
     // Trigger hop from last channel
-    for (int i = 0; i < SYMAX_HOP_DATA_RATE; i++) {
+    for (uint8_t i = 0U; i < SYMAX_HOP_DATA_RATE; i++) {
         SymaX_buildPacket(&st, packet);
     }
 
@@ -1652,7 +1652,7 @@ static void test_large_packet_counts(void** state) {
     uint8_t packet[SYMAX_PACKET_SIZE];
 
     // Test large number of packets (potential overflow scenarios)
-    for (int i = 0; i < 10000; i++) {
+    for (uint16_t i = 0U; i < 10000U; i++) {
         SymaX_buildPacket(&st, packet);
     }
 
@@ -1671,7 +1671,7 @@ static void test_prebind_packet_hopping_timing(void** state) {
     uint8_t initial_channel = SymaX_getCurrentChannel(&st);
 
     // Test not hopping in prebind phase
-    for (int i = 1; i < SYMAX_PREBIND_PACKETS - 2; i++) {
+    for (uint16_t i = 1U; i < SYMAX_PREBIND_PACKETS - 2U; i++) {
         uint8_t packet[SYMAX_PACKET_SIZE];
         SymaX_buildPacket(&st, packet);
         assert_int_equal(SymaX_getCurrentChannel(&st), initial_channel);
@@ -1699,7 +1699,7 @@ static void test_checksum_calculation_edge_cases(void** state) {
     ff_packet[SYMAX_PACKET_SIZE - 1] = 0; // Don't include checksum byte
 
     uint8_t expected_ff = 0xFF; // Start with 0xFF
-    for (int i = 1; i < SYMAX_PACKET_SIZE - 1; i++) {
+    for (uint8_t i = 1U; i < SYMAX_PACKET_SIZE - 1U; i++) {
         expected_ff ^= 0xFF;
     }
     expected_ff += 0x55;
@@ -1707,7 +1707,7 @@ static void test_checksum_calculation_edge_cases(void** state) {
 
     // Test alternating pattern
     uint8_t alt_packet[SYMAX_PACKET_SIZE] = {0};
-    for (int i = 0; i < SYMAX_PACKET_SIZE - 1; i++) {
+    for (uint8_t i = 0U; i < SYMAX_PACKET_SIZE - 1U; i++) {
         alt_packet[i] = (i % 2) ? 0xAA : 0x55;
     }
     uint8_t calc_checksum = test_calc_checksum(alt_packet);
@@ -1984,7 +1984,7 @@ static void test_frequency_hopping_synchronization(void** state) {
         assert_int_equal(tx_channel, rx_channel);
 
         // Send SYMAX_HOP_DATA_RATE packets
-        for (int i = 0; i < SYMAX_HOP_DATA_RATE; i++) {
+        for (uint8_t i = 0U; i < SYMAX_HOP_DATA_RATE; i++) {
             // Should stay on same channel
             assert_int_equal(SymaX_getCurrentChannel(&tx), tx_channel);
             assert_int_equal(SymaX_getCurrentChannel(&rx), rx_channel);

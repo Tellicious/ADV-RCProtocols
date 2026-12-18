@@ -85,22 +85,22 @@ extern "C" {
 
 /* SymaX Protocol Constants --------------------------------------------------*/
 
-#define SYMAX_PREBIND_PACKETS     300 // Packets sent by TX during pre-bind phase
-#define SYMAX_BIND_PACKETS        345 // Packets sent by TX during binding phase
-#define SYMAX_HOP_DATA_RATE       2   // Packets per channel before hop
-#define SYMAX_PACKET_SIZE         10  // Size of SymaX packets
+#define SYMAX_PREBIND_PACKETS     300U // Packets sent by TX during pre-bind phase
+#define SYMAX_BIND_PACKETS        345U // Packets sent by TX during binding phase
+#define SYMAX_HOP_DATA_RATE       2U   // Packets per channel before hop
+#define SYMAX_PACKET_SIZE         10U  // Size of SymaX packets
 
 // Protocol phases
-#define SYMAX_PREBIND             0
-#define SYMAX_BIND_IN_PROGRESS    1
-#define SYMAX_WAIT_FIRST_PACKET   2
-#define SYMAX_DATA                3
+#define SYMAX_PREBIND             0U
+#define SYMAX_BIND_IN_PROGRESS    1U
+#define SYMAX_WAIT_FIRST_PACKET   2U
+#define SYMAX_DATA                3U
 
 // Packet types for freshness tracking
-#define SYMAX_TRACKED_FRAME_TYPES 3
-#define SYMAX_PACKET_TYPE_PREBIND 0
-#define SYMAX_PACKET_TYPE_BIND    1
-#define SYMAX_PACKET_TYPE_DATA    2
+#define SYMAX_TRACKED_FRAME_TYPES 3U
+#define SYMAX_PACKET_TYPE_PREBIND 0U
+#define SYMAX_PACKET_TYPE_BIND    1U
+#define SYMAX_PACKET_TYPE_DATA    2U
 
 // Channel limits
 #define SYMAX_CHANNEL_MAX         127  // Maximum channel value
@@ -278,7 +278,7 @@ uint8_t SymaX_isBound(const SymaX_t* SymaX);
 #if SYMAX_SKIP_PREBIND
 #define SymaX_getCurrentChannel(SymaX) ((SymaX)->link.rf_channels[(SymaX)->link.current_channel_idx])
 #else
-#define SymaX_getCurrentChannel(SymaX) (((SymaX)->link.phase == SYMAX_PREBIND) ? (0x8) : ((SymaX)->link.rf_channels[(SymaX)->link.current_channel_idx]))
+#define SymaX_getCurrentChannel(SymaX) (((SymaX)->link.phase == SYMAX_PREBIND) ? 0x08U : (SymaX)->link.rf_channels[(SymaX)->link.current_channel_idx])
 #endif
 
 #if SYMAX_ENABLE_STATS
